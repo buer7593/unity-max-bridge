@@ -1,0 +1,25 @@
+# Unity generated folders
+Library/
+Temp/
+Obj/
+Build/
+Builds/
+Logs/
+UserSettings/
+MemoryCaptures/
+
+# IDE and OS files
+.vs/
+.vscode/
+.idea/
+*.csproj
+*.sln
+*.user
+*.tmp
+*.bak
+Thumbs.db
+Desktop.ini
+
+# 3ds Max temporary files
+*.max.autoback
+*.mxs~

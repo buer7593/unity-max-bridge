@@ -1,0 +1,169 @@
+# Unity 到 3ds Max 桥接工具项目交接与更新日志
+
+## 项目目标
+
+实现 Unity 一键导出模型，3ds Max 2022 自动监听并导入 FBX，减少手动导出、手动打开脚本、手动导入模型的重复操作。
+
+美术或技术美术只需要在 Unity 中选择模型并点击导出，Max 端保持后台监听。检测到新导出后，Max 自动导入模型，并尽量还原材质、贴图和基础显示效果。
+
+## 项目路径
+
+```text
+G:\Wrok\工具目录\Unity → 3ds Max 的桥接工具
+```
+
+## Unity 工程部署路径
+
+```text
+G:\Wrok\工具目录\Unity → 3ds Max 的桥接工具\Unity部署\Assets
+```
+
+## Max 脚本安装路径
+
+```text
+C:\Users\Administrator\AppData\Local\Autodesk\3dsMax\2022 - 64bit\CHS\scripts\UnityMaxBridge
+```
+
+## Unity 菜单入口
+
+最新入口已归入 `Xx工具箱`：
+
+```text
+Tools/Xx工具箱/Unity到Max桥接/导出选中模型到Max 2022
+```
+
+旧入口已不再使用：
+
+```text
+Tools/Unity到Max桥接/导出选中模型到Max 2022
+```
+
+## 当前保留文件
+
+```text
+DragToMax_Install_UnityToMax.ms
+Stop_AutoImport_2022.ms
+UnityToMaxBridge_最新部署包.zip
+```
+
+## 整体流程
+
+1. Unity 中通过菜单 `Tools/Xx工具箱/Unity到Max桥接/导出选中模型到Max 2022` 打开工具。
+2. 选择导出目录。
+3. Max 端监听目录必须和 Unity 导出目录一致。
+4. Unity 导出时生成 FBX、manifest、材质映射表、latest 指针文件和贴图目录。
+5. Max 后台每 1 秒读取一次 `unitymax_latest.txt`。
+6. 如果 latest 指向新的 manifest，Max 自动导入对应 FBX。
+
+Unity 导出文件：
+
+```text
+xxx.fbx
+xxx.unitymax.json
+xxx.unitymax.materials.tsv
+unitymax_latest.txt
+textures/
+```
+
+## 自动导入判断逻辑
+
+自动导入最新文件时，Max 不扫描文件夹里最新的 FBX，而是读取：
+
+```text
+unitymax_latest.txt
+```
+
+这个文件只保存一行：最新 `.unitymax.json` 的完整路径。
+
+Max 会用这个路径和内部记录的 `lastManifest` 对比：
+
+- 路径没变：不导入。
+- 路径变了：导入新模型。
+- 点击“立即导入最新 FBX”：强制导入当前 latest 指向的模型。
+
+## 当前已完成
+
+- Unity 一键导出 FBX。
+- Max 2022 后台监听自动导入。
+- 支持拖拽安装 Max 脚本。
+- 支持工具栏按钮打开设置窗口。
+- Unity 插件中文界面。
+- Max 端设置窗口中文界面。
+- 自动生成 latest 指针文件。
+- 自动读取最新导出文件。
+- 自动复制材质贴图。
+- 自动生成材质映射表。
+- Max 导入后自动绑定颜色贴图。
+- 无贴图模型自动赋予默认材质球。
+- 修复重复导入导致 Max 卡死。
+- 修复 Max 重启后自动导入旧模型。
+- 修复 FBX 导入改变 Max 环境光和背景色。
+- 新增紧急停止脚本 `Stop_AutoImport_2022.ms`。
+- 最新部署包已整理归档。
+- Unity 菜单入口已迁移到 `Tools/Xx工具箱` 下。
+- 覆盖导入同路径 FBX 时保留已有场景实例材质，不再自动创建或重绑材质。
+
+## 已修复的重要问题
+
+### 重复导入导致 Max 卡死
+
+原因：导入大 FBX 时，定时器又触发下一次导入。
+
+解决：增加 `isImporting` 锁，导入期间暂停 timer，并提前记录 `lastManifest`。
+
+### Max 重启后自动导入旧模型
+
+原因：启动监听时立即消费当前 latest。
+
+解决：启动时只把当前 latest 标记为已见过，不导入。只有 Unity 重新导出新文件才自动导入。
+
+### FBX 导入改变 Max 环境光和背景色
+
+解决：导入前保存 `ambientColor`、`backgroundColor`、`environmentMap`、`useEnvironmentMap`，导入后恢复。
+
+### 材质白色
+
+原因：FBX 本身不能稳定保留 Unity 自定义 Shader 的贴图关系。
+
+解决：Unity 额外导出 `.unitymax.materials.tsv`，Max 按材质名重新绑定贴图。
+
+### 覆盖导入 FBX 后自动创建新材质
+
+原因：Unity 覆盖导入同路径 FBX 时，场景里已经存在对应实例，但导入后处理仍调用自动赋材质流程，导致按 FBX 或 Renderer 名称创建新的 `.mat`。
+
+解决：同路径重导入只刷新 FBX/场景实例引用，保留已有 Renderer 材质槽，不自动创建、不重绑、不刷新材质。首次导入或场景实例不存在时仍按原流程创建实例并自动赋材质。
+
+## 使用注意事项
+
+- Max 更新脚本后必须重启 Max，因为后台监听脚本已经在 Max 内存中运行，只改磁盘文件不会立即生效。
+- 如果 Max 出现重复导入或卡死前兆，先运行 `Stop_AutoImport_2022.ms`。
+- Unity 和 Max 的目录必须一致：Unity 的导出目录 = Max 的监听目录。
+- 如果更新部署包，不要删除 Unity 工程里的实际部署文件。只删除旧版本包，保留最新包和当前 Unity 插件。
+
+## 最新部署包
+
+```text
+G:\Wrok\工具目录\Unity → 3ds Max 的桥接工具\UnityToMaxBridge_最新部署包.zip
+```
+
+## 更新日志
+
+### 2026-06-11
+
+- 工具目录统一到 `G:\Wrok\工具目录\Unity → 3ds Max 的桥接工具`。
+- Unity 部署资源补齐 `UnityMaxBridgeUnityImportPostprocessor.cs` 和自动材质工具脚本。
+- 修复同路径覆盖导入 FBX 时自动创建新材质的问题，覆盖导入现在保留已有场景实例材质。
+- 清理重复 Max 安装脚本，仅保留 `DragToMax_Install_UnityToMax.ms`。
+
+### 2026-06-09
+
+- Unity 菜单入口迁移到 `Tools/Xx工具箱/Unity到Max桥接/导出选中模型到Max 2022`。
+- 保留原导出窗口、FBX 导出、latest 指针、Max 自动监听和材质贴图绑定逻辑。
+- 使用 Unity MCP 校验 `UnityMaxBridgeExporter.cs`，结果为 0 errors / 0 warnings。
+
+## 后续建议
+
+- 增加版本号显示，方便确认 Unity 和 Max 当前使用的是不是最新版本。
+- 增加导入日志文件，方便排查 Max 自动导入失败原因。
+- 增加“只导入一次 / 持续监听”模式切换。
+- 后续如果要支持更多材质类型，可以继续扩展 `.unitymax.materials.tsv` 字段。
