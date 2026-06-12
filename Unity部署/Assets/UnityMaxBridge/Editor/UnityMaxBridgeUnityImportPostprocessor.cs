@@ -9,6 +9,7 @@ namespace Codex.UnityMaxBridge
     {
         private const string LogPrefix = "[Unity到Max桥接][Unity导入]";
         private const string CreatedAssetPathsKey = "UnityMaxBridge.UnityImport.CreatedAssetPaths";
+        private const string TemporarilySkippedAssetPathsSessionKey = "UnityMaxBridge.UnityImport.TemporarilySkippedAssetPaths";
 
         private static void OnPostprocessAllAssets(string[] importedAssets, string[] deletedAssets, string[] movedAssets, string[] movedFromAssetPaths)
         {
@@ -30,6 +31,12 @@ namespace Codex.UnityMaxBridge
             {
                 if (!ShouldProcessAsset(assetPath, watchFolder))
                 {
+                    continue;
+                }
+
+                if (IsTemporarilySkippedAssetPath(assetPath))
+                {
+                    Debug.Log(LogPrefix + " 已按临时跳过标记忽略自动创建场景实例: " + assetPath);
                     continue;
                 }
 
@@ -80,6 +87,45 @@ namespace Codex.UnityMaxBridge
             var normalizedAssetPath = assetPath.Replace("\\", "/");
             var normalizedWatchFolder = watchFolder.TrimEnd('/').Replace("\\", "/");
             return normalizedAssetPath.StartsWith(normalizedWatchFolder + "/", System.StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static void AddTemporarilySkippedAssetPath(string assetPath)
+        {
+            if (string.IsNullOrEmpty(assetPath))
+            {
+                return;
+            }
+
+            var paths = LoadTemporarilySkippedAssetPaths();
+            if (paths.Add(NormalizeAssetPath(assetPath)))
+            {
+                SaveTemporarilySkippedAssetPaths(paths);
+            }
+        }
+
+        public static void RemoveTemporarilySkippedAssetPath(string assetPath)
+        {
+            if (string.IsNullOrEmpty(assetPath))
+            {
+                return;
+            }
+
+            var paths = LoadTemporarilySkippedAssetPaths();
+            if (paths.Remove(NormalizeAssetPath(assetPath)))
+            {
+                SaveTemporarilySkippedAssetPaths(paths);
+            }
+        }
+
+        private static bool IsTemporarilySkippedAssetPath(string assetPath)
+        {
+            return !string.IsNullOrEmpty(assetPath)
+                && LoadTemporarilySkippedAssetPaths().Contains(NormalizeAssetPath(assetPath));
+        }
+
+        private static string NormalizeAssetPath(string assetPath)
+        {
+            return (assetPath ?? string.Empty).Replace("\\", "/").Trim();
         }
 
         private static bool CreateSceneInstance(string assetPath)
@@ -246,6 +292,41 @@ namespace Codex.UnityMaxBridge
             var sorted = new List<string>(paths);
             sorted.Sort(System.StringComparer.OrdinalIgnoreCase);
             EditorPrefs.SetString(CreatedAssetPathsKey, string.Join("\n", sorted.ToArray()));
+        }
+
+        private static HashSet<string> LoadTemporarilySkippedAssetPaths()
+        {
+            var result = new HashSet<string>(System.StringComparer.OrdinalIgnoreCase);
+            var raw = SessionState.GetString(TemporarilySkippedAssetPathsSessionKey, string.Empty);
+            if (string.IsNullOrEmpty(raw))
+            {
+                return result;
+            }
+
+            var paths = raw.Split('\n');
+            for (var i = 0; i < paths.Length; i++)
+            {
+                var path = NormalizeAssetPath(paths[i]);
+                if (!string.IsNullOrEmpty(path))
+                {
+                    result.Add(path);
+                }
+            }
+
+            return result;
+        }
+
+        private static void SaveTemporarilySkippedAssetPaths(HashSet<string> paths)
+        {
+            if (paths == null || paths.Count == 0)
+            {
+                SessionState.EraseString(TemporarilySkippedAssetPathsSessionKey);
+                return;
+            }
+
+            var sorted = new List<string>(paths);
+            sorted.Sort(System.StringComparer.OrdinalIgnoreCase);
+            SessionState.SetString(TemporarilySkippedAssetPathsSessionKey, string.Join("\n", sorted.ToArray()));
         }
     }
 }

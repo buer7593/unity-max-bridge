@@ -153,6 +153,8 @@ G:\Wrok\工具目录\Unity → 3ds Max 的桥接工具\UnityToMaxBridge_最新�
 - 工具目录统一到 `G:\Wrok\工具目录\Unity → 3ds Max 的桥接工具`。
 - Unity 部署资源补齐 `UnityMaxBridgeUnityImportPostprocessor.cs` 和自动材质工具脚本。
 - 修复同路径覆盖导入 FBX 时自动创建新材质的问题，覆盖导入现在保留已有场景实例材质。
+- 导入后处理新增临时跳过列表，可在当前 Unity 会话中让指定 FBX 导入后不自动创建场景实例。
+- 自动材质窗口的预览、手动赋材质和恢复材质流程统一记录 Prefab override，并标记场景 dirty，避免场景实例材质槽改动丢失。
 - 清理重复 Max 安装脚本，仅保留 `DragToMax_Install_UnityToMax.ms`。
 
 ### 2026-06-09

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 
 public sealed class UnityAutoMaterialTextureWindow : EditorWindow
@@ -355,8 +356,7 @@ public sealed class UnityAutoMaterialTextureWindow : EditorWindow
                 slots[i] = GetPreviewMaterial(i);
             }
 
-            renderer.sharedMaterials = slots;
-            EditorUtility.SetDirty(renderer);
+            AssignSharedMaterials(renderer, slots);
         }
 
         logs.Add("已设置全部彩色预览，可 Ctrl+Z 撤回。");
@@ -379,8 +379,7 @@ public sealed class UnityAutoMaterialTextureWindow : EditorWindow
                 slots[i] = i == elementIndex ? GetPreviewMaterial(i) : GetMutedPreviewMaterial();
             }
 
-            renderer.sharedMaterials = slots;
-            EditorUtility.SetDirty(renderer);
+            AssignSharedMaterials(renderer, slots);
         }
 
         logs.Add("正在预览 Element " + elementIndex + "，可 Ctrl+Z 撤回。");
@@ -492,8 +491,7 @@ public sealed class UnityAutoMaterialTextureWindow : EditorWindow
                 logs.Add("Element " + subMeshIndex + " -> " + material.name);
             }
 
-            renderer.sharedMaterials = slots;
-            EditorUtility.SetDirty(renderer);
+            AssignSharedMaterials(renderer, slots);
         }
 
         AssetDatabase.SaveAssets();
@@ -570,8 +568,7 @@ public sealed class UnityAutoMaterialTextureWindow : EditorWindow
 
             if (changed)
             {
-                renderer.sharedMaterials = slots;
-                EditorUtility.SetDirty(renderer);
+                AssignSharedMaterials(renderer, slots);
                 changedRenderers++;
             }
         }
@@ -579,6 +576,22 @@ public sealed class UnityAutoMaterialTextureWindow : EditorWindow
         var message = "完成\nRenderer: " + changedRenderers + "\n赋值槽位: " + assignedSlots + "\n跳过槽位: " + skippedSlots;
         logs.Add(message.Replace("\n", "  "));
         EditorUtility.DisplayDialog(WindowTitle, message, "OK");
+    }
+
+    private static void AssignSharedMaterials(Renderer renderer, Material[] slots)
+    {
+        if (renderer == null || slots == null)
+        {
+            return;
+        }
+
+        renderer.sharedMaterials = slots;
+        PrefabUtility.RecordPrefabInstancePropertyModifications(renderer);
+        EditorUtility.SetDirty(renderer);
+        if (renderer.gameObject != null && renderer.gameObject.scene.IsValid())
+        {
+            EditorSceneManager.MarkSceneDirty(renderer.gameObject.scene);
+        }
     }
 
     private static Material LoadOrCreateMaterial(string folder, string materialName, Shader shader, ref int createdCount, ref int reusedCount)
