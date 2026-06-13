@@ -1,3 +1,3 @@
-# unity-max-bridge · 使用说明
+﻿# unity-max-bridge · 使用说明
 
 在 Unity 端使用随附的编辑器脚本，在 3ds Max 端运行安装入口。用场景副本验证比例、材质和导入方向。自动材质分配支持项目中名称为 Env_Lit 的着色器。
