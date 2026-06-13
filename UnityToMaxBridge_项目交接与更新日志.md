@@ -1,4 +1,4 @@
-# Unity 到 3ds Max 桥接工具项目交接与更新日志
+﻿# Unity 到 3ds Max 桥接工具项目交接与更新日志
 
 ## 项目目标
 
@@ -9,13 +9,13 @@
 ## 项目路径
 
 ```text
-G:\Wrok\工具目录\Unity → 3ds Max 的桥接工具
+G:\Wrok\提效工具目录\Unity → 3ds Max 的桥接工具
 ```
 
 ## Unity 工程部署路径
 
 ```text
-G:\Wrok\工具目录\Unity → 3ds Max 的桥接工具\Unity部署\Assets
+G:\Wrok\提效工具目录\Unity → 3ds Max 的桥接工具\Unity部署\Assets
 ```
 
 ## Max 脚本安装路径
@@ -143,14 +143,14 @@ Max 会用这个路径和内部记录的 `lastManifest` 对比：
 ## 最新部署包
 
 ```text
-G:\Wrok\工具目录\Unity → 3ds Max 的桥接工具\UnityToMaxBridge_最新部署包.zip
+G:\Wrok\提效工具目录\Unity → 3ds Max 的桥接工具\UnityToMaxBridge_最新部署包.zip
 ```
 
 ## 更新日志
 
 ### 2026-06-11
 
-- 工具目录统一到 `G:\Wrok\工具目录\Unity → 3ds Max 的桥接工具`。
+- 工具目录统一到 `G:\Wrok\提效工具目录\Unity → 3ds Max 的桥接工具`。
 - Unity 部署资源补齐 `UnityMaxBridgeUnityImportPostprocessor.cs` 和自动材质工具脚本。
 - 修复同路径覆盖导入 FBX 时自动创建新材质的问题，覆盖导入现在保留已有场景实例材质。
 - 导入后处理新增临时跳过列表，可在当前 Unity 会话中让指定 FBX 导入后不自动创建场景实例。

@@ -1,11 +1,11 @@
-# Unity 到 3ds Max 桥接工具协作指南
+﻿# Unity 到 3ds Max 桥接工具协作指南
 
 ## 仓库定位
 
 本仓库根目录固定为：
 
 ```text
-G:\Wrok\工具目录\Unity → 3ds Max 的桥接工具
+G:\Wrok\提效工具目录\Unity → 3ds Max 的桥接工具
 ```
 
 这里保存 Unity 到 3ds Max 桥接工具的交付包、Unity 部署资源、Max 脚本、交接文档和资料汇总。不要把本工具的新资料写回 `C:\Users\Administrator\Documents\Unity提效工具`。
