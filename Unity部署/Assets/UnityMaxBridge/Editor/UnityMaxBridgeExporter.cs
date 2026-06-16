@@ -5,6 +5,7 @@ using System.IO;
 using System.Reflection;
 using System.Text;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
 
 namespace Codex.UnityMaxBridge
@@ -17,6 +18,8 @@ namespace Codex.UnityMaxBridge
         private const string ExportFolderPrefsKey = "UnityMaxBridge.ExportFolder";
         public const string UnityImportEnabledPrefsKey = "UnityMaxBridge.UnityImport.Enabled";
         public const string UnityImportWatchFolderPrefsKey = "UnityMaxBridge.UnityImport.WatchFolder";
+        private const string UnityImportWatchFolderManualOverridePrefsKey = "UnityMaxBridge.UnityImport.WatchFolder.ManualOverride";
+        private const string BattleMapFolder = "Assets/Res/Art/Maps/BattleMap";
         private static readonly string[] ColorTextureProperties = { "_BaseMap", "_MainTex", "_BaseColorMap", "_AlbedoMap", "_DiffuseMap", "_ColorMap" };
 
         private string exportFolder;
@@ -25,6 +28,7 @@ namespace Codex.UnityMaxBridge
         private bool notifyMaxListener = true;
         private bool copyTextures = true;
         private bool unityImportEnabled;
+        private bool unityImportWatchFolderManualOverride;
 
         [MenuItem("Tools/Xx\u5de5\u5177\u7bb1/Unity\u5230Max\u6865\u63a5/\u5bfc\u51fa\u9009\u4e2d\u6a21\u578b\u5230Max 2022")]
         public static void ShowWindow()
@@ -37,6 +41,7 @@ namespace Codex.UnityMaxBridge
             exportFolder = EditorPrefs.GetString(ExportFolderPrefsKey, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Desktop), DefaultExportFolder));
             unityImportEnabled = EditorPrefs.GetBool(UnityImportEnabledPrefsKey, false);
             unityImportWatchFolder = EditorPrefs.GetString(UnityImportWatchFolderPrefsKey, string.Empty);
+            unityImportWatchFolderManualOverride = EditorPrefs.GetBool(UnityImportWatchFolderManualOverridePrefsKey, false);
         }
 
         private void OnGUI()
@@ -147,32 +152,65 @@ namespace Codex.UnityMaxBridge
 
         public static string UnityImportWatchFolder
         {
-            get { return EditorPrefs.GetString(UnityImportWatchFolderPrefsKey, string.Empty); }
+            get { return GetEffectiveUnityImportWatchFolder(); }
         }
 
         private void DrawUnityImportSettings()
         {
             EditorGUILayout.LabelField("Unity \u5bfc\u5165\u540e\u81ea\u52a8\u5904\u7406", EditorStyles.boldLabel);
 
+            var autoWatchFolder = GetCurrentBattleMapSceneRoot();
+            var hasAutoWatchFolder = !string.IsNullOrEmpty(autoWatchFolder) && AssetDatabase.IsValidFolder(autoWatchFolder);
+            if (!unityImportWatchFolderManualOverride)
+            {
+                unityImportWatchFolder = hasAutoWatchFolder ? autoWatchFolder : string.Empty;
+            }
+
             EditorGUI.BeginChangeCheck();
             unityImportEnabled = EditorGUILayout.ToggleLeft("\u542f\u7528 Unity \u5bfc\u5165\u540e\u81ea\u52a8\u521b\u5efa\u573a\u666f\u7269\u4f53", unityImportEnabled);
             using (new EditorGUILayout.HorizontalScope())
             {
-                unityImportWatchFolder = EditorGUILayout.TextField("Unity FBX \u5bfc\u5165\u76d1\u542c\u76ee\u5f55", unityImportWatchFolder);
+                var editedWatchFolder = EditorGUILayout.TextField("Unity FBX \u5bfc\u5165\u76d1\u542c\u76ee\u5f55", unityImportWatchFolder);
+                if (editedWatchFolder != unityImportWatchFolder)
+                {
+                    unityImportWatchFolder = editedWatchFolder;
+                    unityImportWatchFolderManualOverride = !string.IsNullOrWhiteSpace(editedWatchFolder);
+                }
+
                 if (GUILayout.Button("\u9009\u62e9", GUILayout.Width(72)))
                 {
                     var picked = EditorUtility.OpenFolderPanel("\u9009\u62e9 Unity FBX \u5bfc\u5165\u76d1\u542c\u76ee\u5f55", Application.dataPath, string.Empty);
                     if (!string.IsNullOrEmpty(picked))
                     {
                         unityImportWatchFolder = global::UnityAutoMaterialTextureUtility.NormalizeToAssetPath(picked) ?? picked;
+                        unityImportWatchFolderManualOverride = true;
+                    }
+                }
+            }
+
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                EditorGUILayout.LabelField("当前场景资源目录", hasAutoWatchFolder ? autoWatchFolder : "未找到", EditorStyles.miniLabel);
+                using (new EditorGUI.DisabledScope(!hasAutoWatchFolder))
+                {
+                    if (GUILayout.Button("使用当前场景资源目录", GUILayout.Width(150)))
+                    {
+                        unityImportWatchFolder = autoWatchFolder;
+                        unityImportWatchFolderManualOverride = false;
                     }
                 }
             }
 
             if (EditorGUI.EndChangeCheck())
             {
+                if (unityImportWatchFolderManualOverride && string.IsNullOrWhiteSpace(unityImportWatchFolder))
+                {
+                    unityImportWatchFolderManualOverride = false;
+                }
+
                 EditorPrefs.SetBool(UnityImportEnabledPrefsKey, unityImportEnabled);
                 EditorPrefs.SetString(UnityImportWatchFolderPrefsKey, unityImportWatchFolder ?? string.Empty);
+                EditorPrefs.SetBool(UnityImportWatchFolderManualOverridePrefsKey, unityImportWatchFolderManualOverride);
             }
 
             if (GUILayout.Button("\u6e05\u7a7a Unity \u81ea\u52a8\u5bfc\u5165\u521b\u5efa\u8bb0\u5f55"))
@@ -180,15 +218,64 @@ namespace Codex.UnityMaxBridge
                 UnityMaxBridgeUnityImportPostprocessor.ClearCreatedAssetPathCache();
             }
 
-            var assetFolder = global::UnityAutoMaterialTextureUtility.NormalizeToAssetPath(unityImportWatchFolder);
+            var effectiveWatchFolder = GetEffectiveUnityImportWatchFolder();
+            var assetFolder = global::UnityAutoMaterialTextureUtility.NormalizeToAssetPath(effectiveWatchFolder);
             if (unityImportEnabled && (string.IsNullOrEmpty(assetFolder) || !AssetDatabase.IsValidFolder(assetFolder)))
             {
-                EditorGUILayout.HelpBox("Unity FBX \u5bfc\u5165\u76d1\u542c\u76ee\u5f55\u5fc5\u987b\u662f Assets \u4e0b\u7684\u6709\u6548\u76ee\u5f55\u3002", MessageType.Warning);
+                EditorGUILayout.HelpBox("未找到当前场景对应的 BattleMap 资源目录，请手动选择 Assets 下的有效监听目录。", MessageType.Warning);
             }
             else
             {
-                EditorGUILayout.HelpBox("\u5f00\u542f\u540e\uff0c\u6307\u5b9a\u76ee\u5f55\u5185\u9996\u6b21\u5bfc\u5165\u7684 FBX \u4f1a\u81ea\u52a8\u5728\u573a\u666f\u6839\u8282\u70b9\u521b\u5efa\u5b9e\u4f8b\u5e76\u8d4b\u6750\u8d28\uff1b\u540c\u8def\u5f84\u91cd\u5bfc\u5165\u53ea\u5237\u65b0\u6750\u8d28\u3002", MessageType.Info);
+                var source = unityImportWatchFolderManualOverride ? "手动覆盖" : "当前场景资源目录";
+                EditorGUILayout.HelpBox("当前生效监听目录: " + effectiveWatchFolder + "\n来源: " + source + "\n开启后，指定目录内首次导入的 FBX 会自动在场景根节点创建实例并赋材质；同路径重导入保留已有场景实例材质。", MessageType.Info);
             }
+        }
+
+        private static string GetEffectiveUnityImportWatchFolder()
+        {
+            var manualOverride = EditorPrefs.GetBool(UnityImportWatchFolderManualOverridePrefsKey, false);
+            var savedFolder = EditorPrefs.GetString(UnityImportWatchFolderPrefsKey, string.Empty);
+            if (manualOverride && !string.IsNullOrWhiteSpace(savedFolder))
+            {
+                return savedFolder;
+            }
+
+            return GetCurrentBattleMapSceneRoot();
+        }
+
+        private static string GetCurrentBattleMapSceneRoot()
+        {
+            var scene = EditorSceneManager.GetActiveScene();
+            if (!scene.IsValid() || string.IsNullOrEmpty(scene.path))
+            {
+                return string.Empty;
+            }
+
+            var sceneName = Path.GetFileNameWithoutExtension(scene.path);
+            if (string.IsNullOrEmpty(sceneName))
+            {
+                return string.Empty;
+            }
+
+            var directFolder = (BattleMapFolder + "/" + sceneName).Replace("\\", "/");
+            if (AssetDatabase.IsValidFolder(directFolder))
+            {
+                return directFolder;
+            }
+
+            var sceneFolder = Path.GetDirectoryName(scene.path);
+            while (!string.IsNullOrEmpty(sceneFolder) && sceneFolder.Replace("\\", "/").StartsWith("Assets", StringComparison.OrdinalIgnoreCase))
+            {
+                var normalized = sceneFolder.Replace("\\", "/");
+                if (normalized.StartsWith(BattleMapFolder + "/", StringComparison.OrdinalIgnoreCase) && AssetDatabase.IsValidFolder(normalized))
+                {
+                    return normalized;
+                }
+
+                sceneFolder = Path.GetDirectoryName(sceneFolder);
+            }
+
+            return string.Empty;
         }
 
         private GameObject[] CollectSelectedRoots()
