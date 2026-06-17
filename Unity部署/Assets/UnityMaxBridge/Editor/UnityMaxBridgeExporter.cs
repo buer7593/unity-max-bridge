@@ -19,6 +19,7 @@ namespace Codex.UnityMaxBridge
         public const string UnityImportEnabledPrefsKey = "UnityMaxBridge.UnityImport.Enabled";
         public const string UnityImportWatchFolderPrefsKey = "UnityMaxBridge.UnityImport.WatchFolder";
         private const string UnityImportWatchFolderManualOverridePrefsKey = "UnityMaxBridge.UnityImport.WatchFolder.ManualOverride";
+        private const string PreferOriginalFbxPrefsKey = "UnityMaxBridge.Export.PreferOriginalFbx";
         private const string BattleMapFolder = "Assets/Res/Art/Maps/BattleMap";
         private static readonly string[] ColorTextureProperties = { "_BaseMap", "_MainTex", "_BaseColorMap", "_AlbedoMap", "_DiffuseMap", "_ColorMap" };
 
@@ -29,11 +30,12 @@ namespace Codex.UnityMaxBridge
         private bool copyTextures = true;
         private bool unityImportEnabled;
         private bool unityImportWatchFolderManualOverride;
+        private bool preferOriginalFbx = true;
 
-        [MenuItem("Tools/Xx\u5de5\u5177\u7bb1/Unity\u5230Max\u6865\u63a5/\u5bfc\u51fa\u9009\u4e2d\u6a21\u578b\u5230Max 2022")]
+        [MenuItem("Tools/Xx工具箱/Unity到Max桥接/导出选中模型到Max 2022")]
         public static void ShowWindow()
         {
-            GetWindow<UnityMaxBridgeExporter>("\u901a\u5f80Max\u7684\u6865");
+            GetWindow<UnityMaxBridgeExporter>("通往Max的桥");
         }
 
         private void OnEnable()
@@ -42,19 +44,20 @@ namespace Codex.UnityMaxBridge
             unityImportEnabled = EditorPrefs.GetBool(UnityImportEnabledPrefsKey, false);
             unityImportWatchFolder = EditorPrefs.GetString(UnityImportWatchFolderPrefsKey, string.Empty);
             unityImportWatchFolderManualOverride = EditorPrefs.GetBool(UnityImportWatchFolderManualOverridePrefsKey, false);
+            preferOriginalFbx = EditorPrefs.GetBool(PreferOriginalFbxPrefsKey, true);
         }
 
         private void OnGUI()
         {
-            EditorGUILayout.LabelField("FBX \u81ea\u52a8\u6865\u63a5\u5230 Autodesk 3ds Max 2022", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField("FBX 自动桥接到 Autodesk 3ds Max 2022", EditorStyles.boldLabel);
             EditorGUILayout.Space(6);
 
             using (new EditorGUILayout.HorizontalScope())
             {
-                exportFolder = EditorGUILayout.TextField("\u5bfc\u51fa\u76ee\u5f55", exportFolder);
-                if (GUILayout.Button("\u6d4f\u89c8", GUILayout.Width(72)))
+                exportFolder = EditorGUILayout.TextField("导出目录", exportFolder);
+                if (GUILayout.Button("浏览", GUILayout.Width(72)))
                 {
-                    var picked = EditorUtility.OpenFolderPanel("\u9009\u62e9\u5bfc\u51fa\u76ee\u5f55", exportFolder, string.Empty);
+                    var picked = EditorUtility.OpenFolderPanel("选择导出目录", exportFolder, string.Empty);
                     if (!string.IsNullOrEmpty(picked))
                     {
                         exportFolder = picked;
@@ -62,21 +65,27 @@ namespace Codex.UnityMaxBridge
                 }
             }
 
-            includeInactive = EditorGUILayout.ToggleLeft("\u5141\u8bb8\u5bfc\u51fa\u672a\u6fc0\u6d3b\u7684\u9009\u4e2d\u6839\u8282\u70b9", includeInactive);
+            includeInactive = EditorGUILayout.ToggleLeft("允许导出未激活的选中根节点", includeInactive);
 
             EditorGUILayout.Space(8);
-            notifyMaxListener = EditorGUILayout.ToggleLeft("\u901a\u77e5 Max \u540e\u53f0\u81ea\u52a8\u5bfc\u5165\u670d\u52a1", notifyMaxListener);
-            copyTextures = EditorGUILayout.ToggleLeft("\u5bfc\u51fa\u65f6\u590d\u5236\u6750\u8d28\u8d34\u56fe", copyTextures);
+            notifyMaxListener = EditorGUILayout.ToggleLeft("通知 Max 后台自动导入服务", notifyMaxListener);
+            copyTextures = EditorGUILayout.ToggleLeft("导出时复制材质贴图", copyTextures);
+            EditorGUI.BeginChangeCheck();
+            preferOriginalFbx = EditorGUILayout.ToggleLeft("优先使用原始 FBX（保留原始拓扑）", preferOriginalFbx);
+            if (EditorGUI.EndChangeCheck())
+            {
+                EditorPrefs.SetBool(PreferOriginalFbxPrefsKey, preferOriginalFbx);
+            }
 
             EditorGUILayout.Space(8);
             DrawUnityImportSettings();
 
             EditorGUILayout.Space(8);
-            EditorGUILayout.HelpBox("\u8bf7\u5148\u5728 3ds Max 2022 \u4e2d\u5b89\u88c5\u5e76\u542f\u52a8\u540e\u53f0\u76d1\u542c\u670d\u52a1\uff0c\u5e76\u786e\u4fdd Max \u76d1\u542c\u76ee\u5f55\u548c\u8fd9\u91cc\u7684\u5bfc\u51fa\u76ee\u5f55\u4e00\u81f4\u3002\u4e4b\u540e\u5728 Unity \u70b9\u51fb\u5bfc\u51fa\uff0cMax \u4f1a\u81ea\u52a8\u5bfc\u5165\u6700\u65b0 FBX\u3002", MessageType.Info);
+            EditorGUILayout.HelpBox("请先在 3ds Max 2022 中安装并启动后台监听服务，并确保 Max 监听目录和这里的导出目录一致。之后在 Unity 点击导出，Max 会自动导入最新 FBX。", MessageType.Info);
 
             using (new EditorGUI.DisabledScope(Selection.gameObjects.Length == 0))
             {
-                if (GUILayout.Button("\u5bfc\u51fa FBX \u5230 Max", GUILayout.Height(34)))
+                if (GUILayout.Button("导出 FBX 到 Max", GUILayout.Height(34)))
                 {
                     ExportSelection();
                 }
@@ -84,32 +93,22 @@ namespace Codex.UnityMaxBridge
 
             if (Selection.gameObjects.Length == 0)
             {
-                EditorGUILayout.HelpBox("\u8bf7\u5148\u5728\u573a\u666f\u4e2d\u9009\u62e9\u4e00\u4e2a\u6216\u591a\u4e2a\u8981\u5bfc\u51fa\u7684\u6a21\u578b\u5bf9\u8c61\u3002", MessageType.Warning);
+                EditorGUILayout.HelpBox("请先在场景中选择一个或多个要导出的模型对象。", MessageType.Warning);
             }
         }
 
         private void ExportSelection()
         {
-            var modelExporterType = FindFbxModelExporterType();
-            if (modelExporterType == null)
-            {
-                EditorUtility.DisplayDialog(
-                    "Unity\u5230Max\u6865\u63a5",
-                    "\u5f53\u524d\u9879\u76ee\u6ca1\u6709\u5b89\u88c5 Unity FBX Exporter\u3002\n\n\u8bf7\u5148\u5728 Package Manager \u4e2d\u5b89\u88c5 com.unity.formats.fbx\uff0c\u7136\u540e\u518d\u5bfc\u51fa\u3002",
-                    "\u786e\u5b9a");
-                return;
-            }
-
             if (string.IsNullOrWhiteSpace(exportFolder))
             {
-                EditorUtility.DisplayDialog("Unity\u5230Max\u6865\u63a5", "\u8bf7\u5148\u9009\u62e9\u5bfc\u51fa\u76ee\u5f55\u3002", "\u786e\u5b9a");
+                EditorUtility.DisplayDialog("Unity到Max桥接", "请先选择导出目录。", "确定");
                 return;
             }
 
             var selectedRoots = CollectSelectedRoots();
             if (selectedRoots.Length == 0)
             {
-                EditorUtility.DisplayDialog("Unity\u5230Max\u6865\u63a5", "\u8bf7\u5148\u9009\u62e9\u4e00\u4e2a\u6216\u591a\u4e2a\u8981\u5bfc\u51fa\u7684 GameObject\u3002", "\u786e\u5b9a");
+                EditorUtility.DisplayDialog("Unity到Max桥接", "请先选择一个或多个要导出的 GameObject。", "确定");
                 return;
             }
 
@@ -126,22 +125,38 @@ namespace Codex.UnityMaxBridge
 
             try
             {
-                InvokeFbxExport(modelExporterType, fbxPath, selectedRoots);
+                var geometryExport = TryCopyOriginalFbxForExport(selectedRoots, fbxPath, preferOriginalFbx);
+                if (!geometryExport.UsedOriginalFbx)
+                {
+                    var modelExporterType = FindFbxModelExporterType();
+                    if (modelExporterType == null)
+                    {
+                        EditorUtility.DisplayDialog(
+                            "Unity到Max桥接",
+                            "当前项目没有安装 Unity FBX Exporter。\n\n原始 FBX 转发不可用，回退导出需要先在 Package Manager 中安装 com.unity.formats.fbx。",
+                            "确定");
+                        return;
+                    }
+
+                    InvokeFbxExport(modelExporterType, fbxPath, selectedRoots);
+                    geometryExport = GeometryExportResult.UnityFbxExport(geometryExport.FallbackReason);
+                }
+
                 var materials = CollectMaterialExports(selectedRoots, copyTextures ? textureFolder : string.Empty);
                 WriteMaterialMap(materialMapPath, materials);
-                WriteManifest(manifestPath, fbxPath, selectedRoots, copyTextures ? textureFolder : string.Empty, materialMapPath, materials.CopiedTextureCount);
+                WriteManifest(manifestPath, fbxPath, selectedRoots, copyTextures ? textureFolder : string.Empty, materialMapPath, materials.CopiedTextureCount, geometryExport.GeometrySource, geometryExport.SourceAssetPath);
                 if (notifyMaxListener)
                 {
                     WriteLatestManifestPointer(exportFolder, manifestPath);
                 }
 
                 AssetDatabase.Refresh();
-                Debug.Log("Unity\u5230Max\u6865\u63a5\uff1a\u5df2\u5bfc\u51fa FBX\uff0c\u5e76\u901a\u77e5 Max \u81ea\u52a8\u5bfc\u5165\u670d\u52a1\uff1a" + manifestPath);
+                Debug.Log("Unity到Max桥接：已导出 FBX，几何来源=" + geometryExport.GeometrySource + "，" + geometryExport.Message + "，Manifest=" + manifestPath);
             }
             catch (Exception ex)
             {
                 Debug.LogException(ex);
-                EditorUtility.DisplayDialog("Unity\u5230Max\u6865\u63a5", "FBX \u5bfc\u51fa\u5931\u8d25\uff1a\n" + ex.Message, "\u786e\u5b9a");
+                EditorUtility.DisplayDialog("Unity到Max桥接", "FBX 导出失败：\n" + ex.Message, "确定");
             }
         }
 
@@ -157,7 +172,7 @@ namespace Codex.UnityMaxBridge
 
         private void DrawUnityImportSettings()
         {
-            EditorGUILayout.LabelField("Unity \u5bfc\u5165\u540e\u81ea\u52a8\u5904\u7406", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField("Unity 导入后自动处理", EditorStyles.boldLabel);
 
             var autoWatchFolder = GetCurrentBattleMapSceneRoot();
             var hasAutoWatchFolder = !string.IsNullOrEmpty(autoWatchFolder) && AssetDatabase.IsValidFolder(autoWatchFolder);
@@ -167,19 +182,19 @@ namespace Codex.UnityMaxBridge
             }
 
             EditorGUI.BeginChangeCheck();
-            unityImportEnabled = EditorGUILayout.ToggleLeft("\u542f\u7528 Unity \u5bfc\u5165\u540e\u81ea\u52a8\u521b\u5efa\u573a\u666f\u7269\u4f53", unityImportEnabled);
+            unityImportEnabled = EditorGUILayout.ToggleLeft("启用 Unity 导入后自动创建场景物体", unityImportEnabled);
             using (new EditorGUILayout.HorizontalScope())
             {
-                var editedWatchFolder = EditorGUILayout.TextField("Unity FBX \u5bfc\u5165\u76d1\u542c\u76ee\u5f55", unityImportWatchFolder);
+                var editedWatchFolder = EditorGUILayout.TextField("Unity FBX 导入监听目录", unityImportWatchFolder);
                 if (editedWatchFolder != unityImportWatchFolder)
                 {
                     unityImportWatchFolder = editedWatchFolder;
                     unityImportWatchFolderManualOverride = !string.IsNullOrWhiteSpace(editedWatchFolder);
                 }
 
-                if (GUILayout.Button("\u9009\u62e9", GUILayout.Width(72)))
+                if (GUILayout.Button("选择", GUILayout.Width(72)))
                 {
-                    var picked = EditorUtility.OpenFolderPanel("\u9009\u62e9 Unity FBX \u5bfc\u5165\u76d1\u542c\u76ee\u5f55", Application.dataPath, string.Empty);
+                    var picked = EditorUtility.OpenFolderPanel("选择 Unity FBX 导入监听目录", Application.dataPath, string.Empty);
                     if (!string.IsNullOrEmpty(picked))
                     {
                         unityImportWatchFolder = global::UnityAutoMaterialTextureUtility.NormalizeToAssetPath(picked) ?? picked;
@@ -213,7 +228,7 @@ namespace Codex.UnityMaxBridge
                 EditorPrefs.SetBool(UnityImportWatchFolderManualOverridePrefsKey, unityImportWatchFolderManualOverride);
             }
 
-            if (GUILayout.Button("\u6e05\u7a7a Unity \u81ea\u52a8\u5bfc\u5165\u521b\u5efa\u8bb0\u5f55"))
+            if (GUILayout.Button("清空 Unity 自动导入创建记录"))
             {
                 UnityMaxBridgeUnityImportPostprocessor.ClearCreatedAssetPathCache();
             }
@@ -325,6 +340,73 @@ namespace Codex.UnityMaxBridge
             return Type.GetType("UnityEditor.Formats.Fbx.Exporter.ModelExporter, Unity.Formats.Fbx.Editor");
         }
 
+        private static GeometryExportResult TryCopyOriginalFbxForExport(GameObject[] selectedRoots, string fbxPath, bool preferOriginal)
+        {
+            if (!preferOriginal)
+            {
+                return GeometryExportResult.Fallback("已关闭原始 FBX 优先模式");
+            }
+
+            if (selectedRoots.Length != 1)
+            {
+                return GeometryExportResult.Fallback("选择了多个根对象，回退到 Unity Mesh 导出；该路径可能会三角化");
+            }
+
+            var root = selectedRoots[0];
+            var outermostRoot = PrefabUtility.GetOutermostPrefabInstanceRoot(root);
+            if (outermostRoot == null)
+            {
+                return GeometryExportResult.Fallback("选中对象不是 Prefab/FBX 实例，回退到 Unity Mesh 导出；该路径可能会三角化");
+            }
+
+            if (outermostRoot != root)
+            {
+                return GeometryExportResult.Fallback("选中对象不是 FBX 实例根节点，回退到 Unity Mesh 导出以保持选区精确；该路径可能会三角化");
+            }
+
+            var sourceAssetPath = GetOriginalFbxAssetPath(root);
+            if (string.IsNullOrEmpty(sourceAssetPath))
+            {
+                return GeometryExportResult.Fallback("未找到可转发的原始 FBX 资产，回退到 Unity Mesh 导出；该路径可能会三角化");
+            }
+
+            var projectRoot = Path.GetDirectoryName(Application.dataPath);
+            var sourceFullPath = Path.GetFullPath(Path.Combine(projectRoot, sourceAssetPath));
+            if (!File.Exists(sourceFullPath))
+            {
+                return GeometryExportResult.Fallback("原始 FBX 文件不存在，回退到 Unity Mesh 导出；该路径可能会三角化: " + sourceAssetPath);
+            }
+
+            Directory.CreateDirectory(Path.GetDirectoryName(fbxPath));
+            File.Copy(sourceFullPath, fbxPath, true);
+            return GeometryExportResult.OriginalFbx(sourceAssetPath, "已转发原始 FBX，保留源文件拓扑: " + sourceAssetPath);
+        }
+
+        private static string GetOriginalFbxAssetPath(GameObject root)
+        {
+            var source = PrefabUtility.GetCorrespondingObjectFromOriginalSource(root);
+            var sourceAssetPath = AssetDatabase.GetAssetPath(source);
+            if (IsFbxAssetPath(sourceAssetPath))
+            {
+                return sourceAssetPath;
+            }
+
+            source = PrefabUtility.GetCorrespondingObjectFromSource(root);
+            sourceAssetPath = AssetDatabase.GetAssetPath(source);
+            if (IsFbxAssetPath(sourceAssetPath))
+            {
+                return sourceAssetPath;
+            }
+
+            var prefabAssetPath = PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(root);
+            return IsFbxAssetPath(prefabAssetPath) ? prefabAssetPath : string.Empty;
+        }
+
+        private static bool IsFbxAssetPath(string assetPath)
+        {
+            return !string.IsNullOrEmpty(assetPath) && assetPath.EndsWith(".fbx", StringComparison.OrdinalIgnoreCase);
+        }
+
         private static void InvokeFbxExport(Type modelExporterType, string fbxPath, GameObject[] selectedRoots)
         {
             var objectArray = new UnityEngine.Object[selectedRoots.Length];
@@ -354,7 +436,7 @@ namespace Codex.UnityMaxBridge
                 return;
             }
 
-            throw new MissingMethodException("\u6ca1\u6709\u5728 Unity FBX Exporter \u4e2d\u627e\u5230\u53ef\u7528\u7684 ModelExporter.ExportObjects \u5bfc\u51fa\u63a5\u53e3\u3002");
+            throw new MissingMethodException("没有在 Unity FBX Exporter 中找到可用的 ModelExporter.ExportObjects 导出接口。");
         }
 
         private static MaterialExportCollection CollectMaterialExports(GameObject[] selectedRoots, string textureFolder)
@@ -522,16 +604,18 @@ namespace Codex.UnityMaxBridge
             File.WriteAllText(materialMapPath, text.ToString(), Encoding.UTF8);
         }
 
-        private static void WriteManifest(string manifestPath, string fbxPath, GameObject[] selectedRoots, string textureFolder, string materialMapPath, int copiedTextureCount)
+        private static void WriteManifest(string manifestPath, string fbxPath, GameObject[] selectedRoots, string textureFolder, string materialMapPath, int copiedTextureCount, string geometrySource, string sourceAssetPath)
         {
             var json = new StringBuilder();
             json.AppendLine("{");
             json.AppendLine("  \"bridge\": \"UnityMaxBridge\",");
-            json.AppendLine("  \"version\": \"0.7.0-max2022-material-map\",");
+            json.AppendLine("  \"version\": \"0.8.0-original-fbx-topology\",");
             json.AppendLine("  \"sourceApplication\": \"Unity\",");
             json.AppendLine("  \"targetApplication\": \"Autodesk 3ds Max 2022\",");
             json.AppendLine("  \"exporterPackage\": \"" + FbxExporterPackageName + "\",");
             json.AppendLine("  \"exportedAtUtc\": \"" + DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture) + "\",");
+            json.AppendLine("  \"geometrySource\": \"" + EscapeJson(geometrySource) + "\",");
+            json.AppendLine("  \"sourceAssetPath\": \"" + EscapeJson(sourceAssetPath ?? string.Empty) + "\",");
             json.AppendLine("  \"fbxPath\": \"" + EscapeJson(fbxPath.Replace("\\", "/")) + "\",");
             json.AppendLine("  \"textureFolder\": \"" + EscapeJson(textureFolder.Replace("\\", "/")) + "\",");
             json.AppendLine("  \"materialMapPath\": \"" + EscapeJson(materialMapPath.Replace("\\", "/")) + "\",");
@@ -580,7 +664,7 @@ namespace Codex.UnityMaxBridge
 
         private static string EscapeJson(string value)
         {
-            return value.Replace("\\", "\\\\").Replace("\"", "\\\"");
+            return (value ?? string.Empty).Replace("\\", "\\\\").Replace("\"", "\\\"");
         }
 
         private static string EscapeTsv(string value)
@@ -610,6 +694,51 @@ namespace Codex.UnityMaxBridge
 
             public List<MaterialExportInfo> Items { get; private set; }
             public int CopiedTextureCount { get; private set; }
+        }
+
+        private sealed class GeometryExportResult
+        {
+            public bool UsedOriginalFbx;
+            public string GeometrySource;
+            public string SourceAssetPath;
+            public string FallbackReason;
+            public string Message;
+
+            public static GeometryExportResult OriginalFbx(string sourceAssetPath, string message)
+            {
+                return new GeometryExportResult
+                {
+                    UsedOriginalFbx = true,
+                    GeometrySource = "OriginalFbx",
+                    SourceAssetPath = sourceAssetPath ?? string.Empty,
+                    FallbackReason = string.Empty,
+                    Message = message
+                };
+            }
+
+            public static GeometryExportResult Fallback(string reason)
+            {
+                return new GeometryExportResult
+                {
+                    UsedOriginalFbx = false,
+                    GeometrySource = "UnityFbxExporter",
+                    SourceAssetPath = string.Empty,
+                    FallbackReason = reason ?? string.Empty,
+                    Message = reason ?? string.Empty
+                };
+            }
+
+            public static GeometryExportResult UnityFbxExport(string reason)
+            {
+                return new GeometryExportResult
+                {
+                    UsedOriginalFbx = false,
+                    GeometrySource = "UnityFbxExporter",
+                    SourceAssetPath = string.Empty,
+                    FallbackReason = reason ?? string.Empty,
+                    Message = "已使用 Unity Mesh 导出。原因: " + (string.IsNullOrEmpty(reason) ? "未使用原始 FBX 转发" : reason)
+                };
+            }
         }
     }
 }

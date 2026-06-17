@@ -102,6 +102,8 @@ Max 会用这个路径和内部记录的 `lastManifest` 对比：
 - 最新部署包已整理归档。
 - Unity 菜单入口已迁移到 `Tools/Xx工具箱` 下。
 - 覆盖导入同路径 FBX 时保留已有场景实例材质，不再自动创建或重绑材质。
+- Unity 导出到 Max 时默认优先转发原始 FBX，尽量保留源模型四边面和原始拓扑。
+- 不能安全追溯原始 FBX 时回退到 Unity Mesh 导出，并在日志中提示该路径可能会三角化。
 
 ## 已修复的重要问题
 
@@ -133,6 +135,12 @@ Max 会用这个路径和内部记录的 `lastManifest` 对比：
 
 解决：同路径重导入只刷新 FBX/场景实例引用，保留已有 Renderer 材质槽，不自动创建、不重绑、不刷新材质。首次导入或场景实例不存在时仍按原流程创建实例并自动赋材质。
 
+### Unity 导出到 Max 后模型被三角化
+
+原因：Unity FBX Exporter 从 `MeshFilter.sharedMesh` 或 `SkinnedMeshRenderer` 读取 Unity Mesh 数据重新导出。Unity Mesh 通常已经只保留三角索引，原始四边面或多边形拓扑无法从 Unity Mesh 中稳定还原。
+
+解决：导出窗口新增默认开启的“优先使用原始 FBX（保留原始拓扑）”。当选中对象是单个 FBX 实例根节点，并且能追溯到原始 `.fbx` 资产时，工具直接复制并转发源 FBX 到 Max 监听目录；如果选择多个根对象、选择的是子对象、对象不是 FBX 实例或源文件不存在，则回退到 Unity FBX Exporter，并在日志中说明可能三角化。
+
 ## 使用注意事项
 
 - Max 更新脚本后必须重启 Max，因为后台监听脚本已经在 Max 内存中运行，只改磁盘文件不会立即生效。
@@ -156,6 +164,7 @@ G:\Wrok\提效工具目录\Unity → 3ds Max 的桥接工具\UnityToMaxBridge_�
 - 导入后处理新增临时跳过列表，可在当前 Unity 会话中让指定 FBX 导入后不自动创建场景实例。
 - 自动材质窗口的预览、手动赋材质和恢复材质流程统一记录 Prefab override，并标记场景 dirty，避免场景实例材质槽改动丢失。
 - Unity FBX 导入监听目录默认自动获取当前 BattleMap 场景资源根目录，仍保留手动覆盖和一键恢复自动目录。
+- Unity 导出新增原始 FBX 优先转发混合模式；manifest 增加 `geometrySource` 和 `sourceAssetPath` 兼容字段，Max 旧脚本仍读取 `fbxPath`。
 - 清理重复 Max 安装脚本，仅保留 `DragToMax_Install_UnityToMax.ms`。
 
 ### 2026-06-09
