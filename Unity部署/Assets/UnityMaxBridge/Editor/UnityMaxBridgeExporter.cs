@@ -29,7 +29,6 @@ namespace Codex.UnityMaxBridge
         private bool notifyMaxListener = true;
         private bool copyTextures = true;
         private bool unityImportEnabled;
-        private bool unityImportWatchFolderManualOverride;
         private bool preferOriginalFbx = true;
 
         [MenuItem("Tools/Xx工具箱/Unity到Max桥接/导出选中模型到Max 2022")]
@@ -42,8 +41,9 @@ namespace Codex.UnityMaxBridge
         {
             exportFolder = EditorPrefs.GetString(ExportFolderPrefsKey, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Desktop), DefaultExportFolder));
             unityImportEnabled = EditorPrefs.GetBool(UnityImportEnabledPrefsKey, false);
-            unityImportWatchFolder = EditorPrefs.GetString(UnityImportWatchFolderPrefsKey, string.Empty);
-            unityImportWatchFolderManualOverride = EditorPrefs.GetBool(UnityImportWatchFolderManualOverridePrefsKey, false);
+            unityImportWatchFolder = GetCurrentBattleMapSceneRoot();
+            EditorPrefs.SetString(UnityImportWatchFolderPrefsKey, unityImportWatchFolder ?? string.Empty);
+            EditorPrefs.SetBool(UnityImportWatchFolderManualOverridePrefsKey, false);
             preferOriginalFbx = EditorPrefs.GetBool(PreferOriginalFbxPrefsKey, true);
         }
 
@@ -176,57 +176,22 @@ namespace Codex.UnityMaxBridge
 
             var autoWatchFolder = GetCurrentBattleMapSceneRoot();
             var hasAutoWatchFolder = !string.IsNullOrEmpty(autoWatchFolder) && AssetDatabase.IsValidFolder(autoWatchFolder);
-            if (!unityImportWatchFolderManualOverride)
-            {
-                unityImportWatchFolder = hasAutoWatchFolder ? autoWatchFolder : string.Empty;
-            }
+            unityImportWatchFolder = hasAutoWatchFolder ? autoWatchFolder : string.Empty;
 
             EditorGUI.BeginChangeCheck();
             unityImportEnabled = EditorGUILayout.ToggleLeft("启用 Unity 导入后自动创建场景物体", unityImportEnabled);
-            using (new EditorGUILayout.HorizontalScope())
+            using (new EditorGUI.DisabledScope(true))
             {
-                var editedWatchFolder = EditorGUILayout.TextField("Unity FBX 导入监听目录", unityImportWatchFolder);
-                if (editedWatchFolder != unityImportWatchFolder)
-                {
-                    unityImportWatchFolder = editedWatchFolder;
-                    unityImportWatchFolderManualOverride = !string.IsNullOrWhiteSpace(editedWatchFolder);
-                }
-
-                if (GUILayout.Button("选择", GUILayout.Width(72)))
-                {
-                    var picked = EditorUtility.OpenFolderPanel("选择 Unity FBX 导入监听目录", Application.dataPath, string.Empty);
-                    if (!string.IsNullOrEmpty(picked))
-                    {
-                        unityImportWatchFolder = global::UnityAutoMaterialTextureUtility.NormalizeToAssetPath(picked) ?? picked;
-                        unityImportWatchFolderManualOverride = true;
-                    }
-                }
+                EditorGUILayout.TextField("Unity FBX 导入监听目录", unityImportWatchFolder);
             }
-
-            using (new EditorGUILayout.HorizontalScope())
-            {
-                EditorGUILayout.LabelField("当前场景资源目录", hasAutoWatchFolder ? autoWatchFolder : "未找到", EditorStyles.miniLabel);
-                using (new EditorGUI.DisabledScope(!hasAutoWatchFolder))
-                {
-                    if (GUILayout.Button("使用当前场景资源目录", GUILayout.Width(150)))
-                    {
-                        unityImportWatchFolder = autoWatchFolder;
-                        unityImportWatchFolderManualOverride = false;
-                    }
-                }
-            }
+            EditorGUILayout.LabelField("当前场景资源目录", hasAutoWatchFolder ? autoWatchFolder : "未找到", EditorStyles.miniLabel);
 
             if (EditorGUI.EndChangeCheck())
             {
-                if (unityImportWatchFolderManualOverride && string.IsNullOrWhiteSpace(unityImportWatchFolder))
-                {
-                    unityImportWatchFolderManualOverride = false;
-                }
-
                 EditorPrefs.SetBool(UnityImportEnabledPrefsKey, unityImportEnabled);
-                EditorPrefs.SetString(UnityImportWatchFolderPrefsKey, unityImportWatchFolder ?? string.Empty);
-                EditorPrefs.SetBool(UnityImportWatchFolderManualOverridePrefsKey, unityImportWatchFolderManualOverride);
             }
+            EditorPrefs.SetString(UnityImportWatchFolderPrefsKey, unityImportWatchFolder ?? string.Empty);
+            EditorPrefs.SetBool(UnityImportWatchFolderManualOverridePrefsKey, false);
 
             if (GUILayout.Button("清空 Unity 自动导入创建记录"))
             {
@@ -237,24 +202,16 @@ namespace Codex.UnityMaxBridge
             var assetFolder = global::UnityAutoMaterialTextureUtility.NormalizeToAssetPath(effectiveWatchFolder);
             if (unityImportEnabled && (string.IsNullOrEmpty(assetFolder) || !AssetDatabase.IsValidFolder(assetFolder)))
             {
-                EditorGUILayout.HelpBox("未找到当前场景对应的 BattleMap 资源目录，请手动选择 Assets 下的有效监听目录。", MessageType.Warning);
+                EditorGUILayout.HelpBox("未找到当前场景对应的 BattleMap 资源目录。请确认当前场景位于 BattleMap 资源目录下，或存在 Assets/Res/Art/Maps/BattleMap/<当前场景名>。", MessageType.Warning);
             }
             else
             {
-                var source = unityImportWatchFolderManualOverride ? "手动覆盖" : "当前场景资源目录";
-                EditorGUILayout.HelpBox("当前生效监听目录: " + effectiveWatchFolder + "\n来源: " + source + "\n开启后，指定目录内首次导入的 FBX 会自动在场景根节点创建实例并赋材质；同路径重导入保留已有场景实例材质。", MessageType.Info);
+                EditorGUILayout.HelpBox("当前生效监听目录: " + effectiveWatchFolder + "\n来源: 当前场景资源目录\n开启后，当前场景资源目录内首次导入的 FBX 会自动在场景根节点创建实例并赋材质；同路径重导入保留已有场景实例材质。", MessageType.Info);
             }
         }
 
         private static string GetEffectiveUnityImportWatchFolder()
         {
-            var manualOverride = EditorPrefs.GetBool(UnityImportWatchFolderManualOverridePrefsKey, false);
-            var savedFolder = EditorPrefs.GetString(UnityImportWatchFolderPrefsKey, string.Empty);
-            if (manualOverride && !string.IsNullOrWhiteSpace(savedFolder))
-            {
-                return savedFolder;
-            }
-
             return GetCurrentBattleMapSceneRoot();
         }
 

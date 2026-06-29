@@ -141,6 +141,12 @@ Max 会用这个路径和内部记录的 `lastManifest` 对比：
 
 解决：导出窗口新增默认开启的“优先使用原始 FBX（保留原始拓扑）”。当选中对象是单个 FBX 实例根节点，并且能追溯到原始 `.fbx` 资产时，工具直接复制并转发源 FBX 到 Max 监听目录；如果选择多个根对象、选择的是子对象、对象不是 FBX 实例或源文件不存在，则回退到 Unity FBX Exporter，并在日志中说明可能三角化。
 
+### Unity FBX 导入监听目录需要手动切换
+
+原因：旧版窗口保留“选择”和“使用当前场景资源目录”按钮，且旧的 `EditorPrefs` 手动覆盖路径会优先于当前场景自动目录，容易导致新场景仍监听旧场景目录。
+
+解决：监听目录现在始终由当前 active scene 自动推导，窗口只读显示当前生效目录，不再提供手动覆盖入口。旧手动覆盖开关会被写回 `false`，Postprocessor 读取的 `UnityImportWatchFolder` 永远跟随当前场景资源目录。
+
 ## 使用注意事项
 
 - Max 更新脚本后必须重启 Max，因为后台监听脚本已经在 Max 内存中运行，只改磁盘文件不会立即生效。
@@ -163,7 +169,7 @@ G:\Wrok\提效工具目录\Unity → 3ds Max 的桥接工具\UnityToMaxBridge_�
 - 修复同路径覆盖导入 FBX 时自动创建新材质的问题，覆盖导入现在保留已有场景实例材质。
 - 导入后处理新增临时跳过列表，可在当前 Unity 会话中让指定 FBX 导入后不自动创建场景实例。
 - 自动材质窗口的预览、手动赋材质和恢复材质流程统一记录 Prefab override，并标记场景 dirty，避免场景实例材质槽改动丢失。
-- Unity FBX 导入监听目录默认自动获取当前 BattleMap 场景资源根目录，仍保留手动覆盖和一键恢复自动目录。
+- Unity FBX 导入监听目录始终自动获取当前 BattleMap 场景资源根目录，不再提供手动覆盖和手动切换按钮。
 - Unity 导出新增原始 FBX 优先转发混合模式；manifest 增加 `geometrySource` 和 `sourceAssetPath` 兼容字段，Max 旧脚本仍读取 `fbxPath`。
 - 清理重复 Max 安装脚本，仅保留 `DragToMax_Install_UnityToMax.ms`。
 
