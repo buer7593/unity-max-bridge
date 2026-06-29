@@ -104,8 +104,6 @@ Max 会用这个路径和内部记录的 `lastManifest` 对比：
 - 覆盖导入同路径 FBX 时保留已有场景实例材质，不再自动创建或重绑材质。
 - Unity 导出到 Max 时默认优先转发原始 FBX，尽量保留源模型四边面和原始拓扑。
 - 不能安全追溯原始 FBX 时回退到 Unity Mesh 导出，并在日志中提示该路径可能会三角化。
-- 原始 FBX 转发会把 Unity 场景根节点的世界位置、旋转、缩放写入 manifest，Max 只在 `OriginalFbx` 模式下应用，避免 Unity Mesh 导出路径重复套 transform。
-- 材质映射表新增 Renderer/Root 名称兜底字段，Max 端材质名匹配失败时可按导入对象名补绑贴图，减少原始 FBX 材质名不一致导致的白材质。
 
 ## 已修复的重要问题
 
@@ -143,12 +141,6 @@ Max 会用这个路径和内部记录的 `lastManifest` 对比：
 
 解决：导出窗口新增默认开启的“优先使用原始 FBX（保留原始拓扑）”。当选中对象是单个 FBX 实例根节点，并且能追溯到原始 `.fbx` 资产时，工具直接复制并转发源 FBX 到 Max 监听目录；如果选择多个根对象、选择的是子对象、对象不是 FBX 实例或源文件不存在，则回退到 Unity FBX Exporter，并在日志中说明可能三角化。
 
-### 原始 FBX 转发后的 transform 和材质隐患
-
-原因：直接转发原始 FBX 不经过 Unity FBX Exporter，源 FBX 不会自动包含 Unity 场景实例当前的位移、旋转、缩放；同时源 FBX 内部材质名可能和 Unity 场景当前 Renderer 材质名不同，Max 端只按材质名匹配时容易漏绑贴图。
-
-解决：manifest 增加 `rootTransforms`，记录选中根节点的世界 transform；Max 导入后仅在 `geometrySource = OriginalFbx` 时应用该 transform，避免回退导出路径重复变换。材质 TSV 增加 `rendererName` 和 `rootName` 字段，Max 端先按材质名匹配，失败时按导入对象名兜底匹配 Renderer 名称；只有单对象导入时才使用 Root 名称兜底，避免多个子物体被错误套同一个材质。
-
 ## 使用注意事项
 
 - Max 更新脚本后必须重启 Max，因为后台监听脚本已经在 Max 内存中运行，只改磁盘文件不会立即生效。
@@ -173,7 +165,6 @@ G:\Wrok\提效工具目录\Unity → 3ds Max 的桥接工具\UnityToMaxBridge_�
 - 自动材质窗口的预览、手动赋材质和恢复材质流程统一记录 Prefab override，并标记场景 dirty，避免场景实例材质槽改动丢失。
 - Unity FBX 导入监听目录默认自动获取当前 BattleMap 场景资源根目录，仍保留手动覆盖和一键恢复自动目录。
 - Unity 导出新增原始 FBX 优先转发混合模式；manifest 增加 `geometrySource` 和 `sourceAssetPath` 兼容字段，Max 旧脚本仍读取 `fbxPath`。
-- 修复原始 FBX 转发的两个隐患：Max 端按 manifest 应用 Unity 根节点 transform，并增加材质名不一致时的 Renderer/Root 名称兜底绑定。
 - 清理重复 Max 安装脚本，仅保留 `DragToMax_Install_UnityToMax.ms`。
 
 ### 2026-06-09
