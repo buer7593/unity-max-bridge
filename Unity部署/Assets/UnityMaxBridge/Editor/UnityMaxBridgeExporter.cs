@@ -467,9 +467,17 @@ namespace Codex.UnityMaxBridge
                             materials.Add(materialName, new MaterialExportInfo
                             {
                                 Name = materialName,
+                                RendererNames = renderer.name,
+                                RootNames = root.name,
                                 Color = GetMaterialColor(material),
                                 ColorTexturePath = string.Empty
                             });
+                        }
+                        else
+                        {
+                            var materialInfo = materials[materialName];
+                            materialInfo.RendererNames = AppendAlias(materialInfo.RendererNames, renderer.name);
+                            materialInfo.RootNames = AppendAlias(materialInfo.RootNames, root.name);
                         }
 
                         var dependencies = EditorUtility.CollectDependencies(new UnityEngine.Object[] { material });
@@ -586,7 +594,7 @@ namespace Codex.UnityMaxBridge
         private static void WriteMaterialMap(string materialMapPath, MaterialExportCollection materials)
         {
             var text = new StringBuilder();
-            text.AppendLine("materialName\tcolorR\tcolorG\tcolorB\tcolorTexturePath");
+            text.AppendLine("materialName\tcolorR\tcolorG\tcolorB\tcolorTexturePath\trendererName\trootName");
             foreach (var material in materials.Items)
             {
                 text.Append(EscapeTsv(material.Name));
@@ -598,6 +606,10 @@ namespace Codex.UnityMaxBridge
                 text.Append(ColorByte(material.Color.b));
                 text.Append("\t");
                 text.Append(EscapeTsv(material.ColorTexturePath.Replace("\\", "/")));
+                text.Append("\t");
+                text.Append(EscapeTsv(material.RendererNames));
+                text.Append("\t");
+                text.Append(EscapeTsv(material.RootNames));
                 text.AppendLine();
             }
 
@@ -609,7 +621,7 @@ namespace Codex.UnityMaxBridge
             var json = new StringBuilder();
             json.AppendLine("{");
             json.AppendLine("  \"bridge\": \"UnityMaxBridge\",");
-            json.AppendLine("  \"version\": \"0.8.0-original-fbx-topology\",");
+            json.AppendLine("  \"version\": \"0.8.1-original-fbx-transform\",");
             json.AppendLine("  \"sourceApplication\": \"Unity\",");
             json.AppendLine("  \"targetApplication\": \"Autodesk 3ds Max 2022\",");
             json.AppendLine("  \"exporterPackage\": \"" + FbxExporterPackageName + "\",");
@@ -628,9 +640,32 @@ namespace Codex.UnityMaxBridge
                 json.AppendLine(i + 1 < selectedRoots.Length ? "," : string.Empty);
             }
 
+            json.AppendLine("  ],");
+            json.AppendLine("  \"rootTransforms\": [");
+            for (var i = 0; i < selectedRoots.Length; i++)
+            {
+                AppendRootTransformJson(json, selectedRoots[i], "    ");
+                json.AppendLine(i + 1 < selectedRoots.Length ? "," : string.Empty);
+            }
+
             json.AppendLine("  ]");
             json.AppendLine("}");
             File.WriteAllText(manifestPath, json.ToString(), Encoding.UTF8);
+        }
+
+        private static void AppendRootTransformJson(StringBuilder json, GameObject root, string indent)
+        {
+            var transform = root.transform;
+            var position = transform.position;
+            var rotation = transform.rotation.eulerAngles;
+            var scale = transform.lossyScale;
+
+            json.AppendLine(indent + "{");
+            json.AppendLine(indent + "  \"name\": \"" + EscapeJson(root.name) + "\",");
+            json.AppendLine(indent + "  \"position\": [" + FloatJson(position.x) + ", " + FloatJson(position.y) + ", " + FloatJson(position.z) + "],");
+            json.AppendLine(indent + "  \"rotationEuler\": [" + FloatJson(rotation.x) + ", " + FloatJson(rotation.y) + ", " + FloatJson(rotation.z) + "],");
+            json.AppendLine(indent + "  \"scale\": [" + FloatJson(scale.x) + ", " + FloatJson(scale.y) + ", " + FloatJson(scale.z) + "]");
+            json.Append(indent + "}");
         }
 
         private static void WriteLatestManifestPointer(string exportFolder, string manifestPath)
@@ -672,6 +707,35 @@ namespace Codex.UnityMaxBridge
             return (value ?? string.Empty).Replace("\t", " ").Replace("\r", " ").Replace("\n", " ");
         }
 
+        private static string AppendAlias(string aliases, string alias)
+        {
+            if (string.IsNullOrWhiteSpace(alias))
+            {
+                return aliases ?? string.Empty;
+            }
+
+            if (string.IsNullOrWhiteSpace(aliases))
+            {
+                return alias;
+            }
+
+            var split = aliases.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries);
+            foreach (var item in split)
+            {
+                if (string.Equals(item.Trim(), alias, StringComparison.OrdinalIgnoreCase))
+                {
+                    return aliases;
+                }
+            }
+
+            return aliases + ";" + alias;
+        }
+
+        private static string FloatJson(float value)
+        {
+            return value.ToString("R", CultureInfo.InvariantCulture);
+        }
+
         private static int ColorByte(float value)
         {
             return Mathf.Clamp(Mathf.RoundToInt(value * 255f), 0, 255);
@@ -680,6 +744,8 @@ namespace Codex.UnityMaxBridge
         private sealed class MaterialExportInfo
         {
             public string Name;
+            public string RendererNames;
+            public string RootNames;
             public Color Color;
             public string ColorTexturePath;
         }

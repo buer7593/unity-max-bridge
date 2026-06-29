@@ -121,6 +121,24 @@ fn UMB_JsonStringValue json key =
     substring tail 1 (endQuote - 1)
 )
 
+fn UMB_JsonFloatArrayValue json key =
+(
+    local token = "\"" + key + "\""
+    local start = findString json token
+    if start == undefined do return undefined
+    local fromKey = substring json start (json.count - start + 1)
+    local bracketStart = findString fromKey "["
+    if bracketStart == undefined do return undefined
+    local arrayStart = start + bracketStart
+    local tail = substring json arrayStart (json.count - arrayStart + 1)
+    local bracketEnd = findString tail "]"
+    if bracketEnd == undefined do return undefined
+    local content = substring tail 1 (bracketEnd - 1)
+    local fields = filterString content ","
+    if fields.count < 3 do return undefined
+    #(fields[1] as float, fields[2] as float, fields[3] as float)
+)
+
 fn UMB_Tick2022 sender args =
 (
     try
@@ -210,7 +228,9 @@ struct UMB_ServiceStruct
                 local fields = filterString line "\t"
                 if fields.count >= 5 do
                 (
-                    append bindings #(fields[1], (fields[2] as integer), (fields[3] as integer), (fields[4] as integer), UMB_NormalizePath fields[5])
+                    local rendererName = if fields.count >= 6 then fields[6] else ""
+                    local rootName = if fields.count >= 7 then fields[7] else ""
+                    append bindings #(fields[1], (fields[2] as integer), (fields[3] as integer), (fields[4] as integer), UMB_NormalizePath fields[5], rendererName, rootName)
                 )
             )
         )
@@ -230,6 +250,37 @@ struct UMB_ServiceStruct
         for binding in bindings do
         (
             if (cleanMaterialName binding[1]) == key do return binding
+        )
+        undefined
+    ),
+
+    fn aliasContains aliases objectName =
+    (
+        local key = cleanMaterialName objectName
+        if key == "" do return false
+        if aliases == undefined do return false
+        local parts = filterString (aliases as string) ";"
+        for part in parts do
+        (
+            if (cleanMaterialName part) == key do return true
+        )
+        false
+    ),
+
+    fn findRendererMaterialBinding objectName bindings =
+    (
+        for binding in bindings do
+        (
+            if binding.count >= 6 and aliasContains binding[6] objectName do return binding
+        )
+        undefined
+    ),
+
+    fn findRootMaterialBinding objectName bindings =
+    (
+        for binding in bindings do
+        (
+            if binding.count >= 7 and aliasContains binding[7] objectName do return binding
         )
         undefined
     ),
@@ -279,10 +330,52 @@ struct UMB_ServiceStruct
         (
             if (isValidNode obj) and (isProperty obj #material) do
             (
+                local matchedByMaterial = false
+                if obj.material != undefined do matchedByMaterial = (findMaterialBinding obj.material.name bindings) != undefined
                 local mappedMat = applyMaterialMapToMaterial obj.material bindings
                 if mappedMat != undefined do obj.material = mappedMat
+                if not matchedByMaterial and not (materialHasBitmapTexture obj.material) do
+                (
+                    local objectBinding = findRendererMaterialBinding obj.name bindings
+                    if objectBinding == undefined and importedObjects.count == 1 do objectBinding = findRootMaterialBinding obj.name bindings
+                    if objectBinding != undefined do obj.material = makeMappedMaterial objectBinding
+                )
             )
         )
+        true
+    ),
+
+    fn applyUnityRootTransform importedObjects positionArray rotationArray scaleArray =
+    (
+        if importedObjects.count == 0 do return false
+        if positionArray == undefined and rotationArray == undefined and scaleArray == undefined do return false
+
+        local groupName = "UnityMaxBridge_ImportedRoot"
+        local rootNode = undefined
+        if importedObjects.count == 1 then
+        (
+            rootNode = importedObjects[1]
+        )
+        else
+        (
+            try(rootNode = group importedObjects name:groupName)catch(rootNode = undefined)
+        )
+
+        if rootNode == undefined do return false
+
+        if positionArray != undefined do
+        (
+            try(rootNode.position = [positionArray[1], positionArray[2], positionArray[3]])catch()
+        )
+        if rotationArray != undefined do
+        (
+            try(rootNode.rotation = eulerAngles rotationArray[1] rotationArray[2] rotationArray[3])catch()
+        )
+        if scaleArray != undefined do
+        (
+            try(rootNode.scale = [scaleArray[1], scaleArray[2], scaleArray[3]])catch()
+        )
+
         true
     ),
 
@@ -341,7 +434,7 @@ struct UMB_ServiceStruct
         for obj in objects where (findItem beforeObjects obj) == 0 collect obj
     ),
 
-    fn importFbxFile fbxPath textureFolder materialMapPath =
+    fn importFbxFile fbxPath textureFolder materialMapPath rootPosition rootRotation rootScale =
     (
         if not (doesFileExist fbxPath) do
         (
@@ -382,6 +475,7 @@ struct UMB_ServiceStruct
         local materialBindings = readMaterialMap materialMapPath
         applyMaterialMap importedObjects materialBindings
         applyDefaultMaterial importedObjects
+        applyUnityRootTransform importedObjects rootPosition rootRotation rootScale
         true
     ),
 
@@ -399,8 +493,18 @@ struct UMB_ServiceStruct
         if json == undefined do return false
 
         local fbxPath = UMB_NormalizePath (UMB_JsonStringValue json "fbxPath")
+        local geometrySource = UMB_JsonStringValue json "geometrySource"
         local textureFolder = UMB_NormalizePath (UMB_JsonStringValue json "textureFolder")
         local materialMapPath = UMB_NormalizePath (UMB_JsonStringValue json "materialMapPath")
+        local rootPosition = UMB_JsonFloatArrayValue json "position"
+        local rootRotation = UMB_JsonFloatArrayValue json "rotationEuler"
+        local rootScale = UMB_JsonFloatArrayValue json "scale"
+        if geometrySource != "OriginalFbx" do
+        (
+            rootPosition = undefined
+            rootRotation = undefined
+            rootScale = undefined
+        )
         if fbxPath == undefined or fbxPath == "" do
         (
             UMB_Log ("manifest missing fbxPath: " + manifestPath)
@@ -409,7 +513,7 @@ struct UMB_ServiceStruct
 
         if clearSceneBeforeImport do delete objects
 
-        local ok = importFbxFile fbxPath textureFolder materialMapPath
+        local ok = importFbxFile fbxPath textureFolder materialMapPath rootPosition rootRotation rootScale
         if ok do
         (
             lastManifest = manifestPath
