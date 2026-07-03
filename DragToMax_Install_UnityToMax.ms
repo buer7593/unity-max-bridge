@@ -210,7 +210,9 @@ struct UMB_ServiceStruct
                 local fields = filterString line "\t"
                 if fields.count >= 5 do
                 (
-                    append bindings #(fields[1], (fields[2] as integer), (fields[3] as integer), (fields[4] as integer), UMB_NormalizePath fields[5])
+                    local rendererName = if fields.count >= 6 then fields[6] else ""
+                    local rootName = if fields.count >= 7 then fields[7] else ""
+                    append bindings #(fields[1], (fields[2] as integer), (fields[3] as integer), (fields[4] as integer), UMB_NormalizePath fields[5], rendererName, rootName)
                 )
             )
         )
@@ -230,6 +232,38 @@ struct UMB_ServiceStruct
         for binding in bindings do
         (
             if (cleanMaterialName binding[1]) == key do return binding
+        )
+        undefined
+    ),
+
+    fn aliasContains aliases objectName =
+    (
+        local key = cleanMaterialName objectName
+        if key == "" do return false
+        if aliases == undefined do return false
+
+        local parts = filterString (aliases as string) ";"
+        for part in parts do
+        (
+            if (cleanMaterialName part) == key do return true
+        )
+        false
+    ),
+
+    fn findRendererMaterialBinding objectName bindings =
+    (
+        for binding in bindings do
+        (
+            if (binding.count >= 6 and (aliasContains binding[6] objectName)) do return binding
+        )
+        undefined
+    ),
+
+    fn findRootMaterialBinding objectName bindings =
+    (
+        for binding in bindings do
+        (
+            if (binding.count >= 7 and (aliasContains binding[7] objectName)) do return binding
         )
         undefined
     ),
@@ -281,6 +315,12 @@ struct UMB_ServiceStruct
             (
                 local mappedMat = applyMaterialMapToMaterial obj.material bindings
                 if mappedMat != undefined do obj.material = mappedMat
+                if not (materialHasBitmapTexture obj.material) do
+                (
+                    local objectBinding = findRendererMaterialBinding obj.name bindings
+                    if (objectBinding == undefined and importedObjects.count == 1) do objectBinding = findRootMaterialBinding obj.name bindings
+                    if objectBinding != undefined do obj.material = makeMappedMaterial objectBinding
+                )
             )
         )
         true

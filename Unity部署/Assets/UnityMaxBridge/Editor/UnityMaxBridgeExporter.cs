@@ -424,9 +424,17 @@ namespace Codex.UnityMaxBridge
                             materials.Add(materialName, new MaterialExportInfo
                             {
                                 Name = materialName,
+                                RendererNames = BuildNameAliases(renderer.name),
+                                RootNames = BuildNameAliases(root.name),
                                 Color = GetMaterialColor(material),
                                 ColorTexturePath = string.Empty
                             });
+                        }
+                        else
+                        {
+                            var materialInfo = materials[materialName];
+                            materialInfo.RendererNames = AppendNameAliases(materialInfo.RendererNames, renderer.name);
+                            materialInfo.RootNames = AppendNameAliases(materialInfo.RootNames, root.name);
                         }
 
                         var dependencies = EditorUtility.CollectDependencies(new UnityEngine.Object[] { material });
@@ -543,7 +551,7 @@ namespace Codex.UnityMaxBridge
         private static void WriteMaterialMap(string materialMapPath, MaterialExportCollection materials)
         {
             var text = new StringBuilder();
-            text.AppendLine("materialName\tcolorR\tcolorG\tcolorB\tcolorTexturePath");
+            text.AppendLine("materialName\tcolorR\tcolorG\tcolorB\tcolorTexturePath\trendererName\trootName");
             foreach (var material in materials.Items)
             {
                 text.Append(EscapeTsv(material.Name));
@@ -555,10 +563,65 @@ namespace Codex.UnityMaxBridge
                 text.Append(ColorByte(material.Color.b));
                 text.Append("\t");
                 text.Append(EscapeTsv(material.ColorTexturePath.Replace("\\", "/")));
+                text.Append("\t");
+                text.Append(EscapeTsv(material.RendererNames));
+                text.Append("\t");
+                text.Append(EscapeTsv(material.RootNames));
                 text.AppendLine();
             }
 
             File.WriteAllText(materialMapPath, text.ToString(), Encoding.UTF8);
+        }
+
+        private static string BuildNameAliases(string name)
+        {
+            return AppendNameAliases(string.Empty, name);
+        }
+
+        private static string AppendNameAliases(string aliases, string name)
+        {
+            aliases = AppendAlias(aliases, name);
+            aliases = AppendAlias(aliases, StripUnityDuplicateSuffix(name));
+            return aliases;
+        }
+
+        private static string AppendAlias(string aliases, string alias)
+        {
+            alias = (alias ?? string.Empty).Trim();
+            if (string.IsNullOrEmpty(alias))
+            {
+                return aliases ?? string.Empty;
+            }
+
+            var existing = (aliases ?? string.Empty).Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries);
+            foreach (var item in existing)
+            {
+                if (string.Equals(item.Trim(), alias, StringComparison.OrdinalIgnoreCase))
+                {
+                    return aliases ?? string.Empty;
+                }
+            }
+
+            return string.IsNullOrEmpty(aliases) ? alias : aliases + ";" + alias;
+        }
+
+        private static string StripUnityDuplicateSuffix(string name)
+        {
+            name = (name ?? string.Empty).Trim();
+            if (!name.EndsWith(")", StringComparison.Ordinal))
+            {
+                return name;
+            }
+
+            var openIndex = name.LastIndexOf(" (", StringComparison.Ordinal);
+            if (openIndex < 0)
+            {
+                return name;
+            }
+
+            var suffix = name.Substring(openIndex + 2, name.Length - openIndex - 3);
+            int number;
+            return int.TryParse(suffix, out number) ? name.Substring(0, openIndex) : name;
         }
 
         private static void WriteManifest(string manifestPath, string fbxPath, GameObject[] selectedRoots, string textureFolder, string materialMapPath, int copiedTextureCount, string geometrySource, string sourceAssetPath)
@@ -637,6 +700,8 @@ namespace Codex.UnityMaxBridge
         private sealed class MaterialExportInfo
         {
             public string Name;
+            public string RendererNames;
+            public string RootNames;
             public Color Color;
             public string ColorTexturePath;
         }
