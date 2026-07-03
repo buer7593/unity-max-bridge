@@ -11,6 +11,8 @@ global UMB_Service2022
 global UMB_Tick2022
 global UMB_RuntimePath2022
 global UMB_ConfigPath2022
+global UMB_SilentInstall2022
+global UMB_CurrentSource2022
 
 fn UMB_Log msg =
 (
@@ -135,7 +137,7 @@ fn UMB_Tick2022 sender args =
 
 struct UMB_ServiceStruct
 (
-    version = "1.2.0",
+    version = "1.2.1",
     watchFolder = "",
     latestFileName = "unitymax_latest.txt",
     lastManifest = "",
@@ -306,33 +308,6 @@ struct UMB_ServiceStruct
         mat
     ),
 
-    fn applyMaterialMap importedObjects bindings =
-    (
-        if bindings.count == 0 do return false
-        for obj in importedObjects do
-        (
-            if (isValidNode obj) and (isProperty obj #material) do
-            (
-                local mappedMat = applyMaterialMapToMaterial obj.material bindings
-                if mappedMat != undefined do obj.material = mappedMat
-                if not (materialHasBitmapTexture obj.material) do
-                (
-                    local objectBinding = findRendererMaterialBinding obj.name bindings
-                    if (objectBinding == undefined and importedObjects.count == 1) do objectBinding = findRootMaterialBinding obj.name bindings
-                    if objectBinding != undefined do obj.material = makeMappedMaterial objectBinding
-                )
-            )
-        )
-        true
-    ),
-
-    fn makeDefaultMaterial =
-    (
-        local mat = StandardMaterial name:"UnityToMax_Default_Material"
-        mat.diffuse = color 180 180 180
-        mat
-    ),
-
     fn materialHasBitmapTexture mat =
     (
         if mat == undefined do return false
@@ -360,6 +335,64 @@ struct UMB_ServiceStruct
         )
 
         false
+    ),
+
+    fn applyMaterialMap importedObjects bindings =
+    (
+        if bindings.count == 0 do return false
+        for obj in importedObjects do
+        (
+            if (isValidNode obj) and (isProperty obj #material) do
+            (
+                local mappedMat = applyMaterialMapToMaterial obj.material bindings
+                if mappedMat != undefined do obj.material = mappedMat
+                if not (materialHasBitmapTexture obj.material) do
+                (
+                    local objectBinding = findRendererMaterialBinding obj.name bindings
+                    if (objectBinding == undefined and importedObjects.count == 1) do objectBinding = findRootMaterialBinding obj.name bindings
+                    if (objectBinding == undefined and bindings.count == 1) do objectBinding = bindings[1]
+                    if objectBinding != undefined do obj.material = makeMappedMaterial objectBinding
+                )
+            )
+        )
+        true
+    ),
+
+    fn appendUniqueNode nodes node =
+    (
+        if node == undefined do return nodes
+        if (findItem nodes node) == 0 do append nodes node
+        nodes
+    ),
+
+    fn collectAliasMaterialTargets importedObjects bindings =
+    (
+        local targets = #()
+        for obj in importedObjects do appendUniqueNode targets obj
+
+        for obj in objects do
+        (
+            if (isValidNode obj) and (isProperty obj #material) do
+            (
+                for binding in bindings do
+                (
+                    local matched = false
+                    if binding.count >= 6 and (aliasContains binding[6] obj.name) do matched = true
+                    if binding.count >= 7 and (aliasContains binding[7] obj.name) do matched = true
+                    if obj.material != undefined and (cleanMaterialName obj.material.name) == (cleanMaterialName binding[1]) do matched = true
+                    if matched do appendUniqueNode targets obj
+                )
+            )
+        )
+
+        targets
+    ),
+
+    fn makeDefaultMaterial =
+    (
+        local mat = StandardMaterial name:"UnityToMax_Default_Material"
+        mat.diffuse = color 180 180 180
+        mat
     ),
 
     fn applyDefaultMaterial importedObjects =
@@ -420,7 +453,8 @@ struct UMB_ServiceStruct
         try(environmentMap = savedEnvironmentMap)catch()
         try(useEnvironmentMap = savedUseEnvironmentMap)catch()
         local materialBindings = readMaterialMap materialMapPath
-        applyMaterialMap importedObjects materialBindings
+        local materialTargets = collectAliasMaterialTargets importedObjects materialBindings
+        applyMaterialMap materialTargets materialBindings
         applyDefaultMaterial importedObjects
         true
     ),
@@ -525,7 +559,8 @@ struct UMB_ServiceStruct
         dotNet.addEventHandler timer "Tick" ::UMB_Tick2022
         markCurrentLatestAsSeen()
         timer.Start()
-        UMB_Log ("listening: " + watchFolder)
+        UMB_Log ("runtime " + version + " listening: " + watchFolder)
+        if UMB_RuntimePath2022 != undefined do UMB_Log ("runtime path: " + UMB_RuntimePath2022)
         true
     )
 )
@@ -533,6 +568,7 @@ struct UMB_ServiceStruct
 fn UMB_StartService =
 (
     UMB_ConfigPath2022 = UMB_InstallDir() + "\\UnityMaxBridge.config"
+    try(UMB_RuntimePath2022 = getSourceFileName())catch()
     UMB_Service2022 = UMB_ServiceStruct()
     UMB_Service2022.start()
 )
@@ -566,7 +602,7 @@ fn UMB_ShowSettings =
         (
             UMB_SaveConfig watchFolderText.text enabledCheckbox.checked quietImportCheckbox.checked clearSceneCheckbox.checked
             UMB_StartService()
-            statusLabel.text = "Status: saved and listening"
+            if UMB_Service2022 != undefined then statusLabel.text = "Status: v" + UMB_Service2022.version + " saved and listening" else statusLabel.text = "Status: failed to start"
         )
 
         on UMB_SettingsRollout open do refreshUi()
@@ -588,7 +624,7 @@ fn UMB_ShowSettings =
             if UMB_Service2022 != undefined do
             (
                 local ok = UMB_Service2022.importLatestForce()
-                if ok then statusLabel.text = "Status: imported latest FBX" else statusLabel.text = "Status: no importable FBX found"
+                if ok then statusLabel.text = "Status: v" + UMB_Service2022.version + " imported latest FBX" else statusLabel.text = "Status: v" + UMB_Service2022.version + " no importable FBX found"
             )
         )
     )
@@ -613,14 +649,24 @@ fn UMB_Install =
     UMB_EnsureDir startupDir
 
     local runtimePath = installDir + "\\UnityToMaxRuntime_2022.ms"
+    local legacyRuntimePath = installDir + "\\UnityMaxBridgeBackground_2022.ms"
     local startupPath = startupDir + "\\UnityToMaxStartup_2022.ms"
+    local legacyStartupPath = startupDir + "\\UnityMaxBridgeStartup_2022.ms"
 
+    try(if doesFileExist runtimePath do deleteFile runtimePath)catch()
+    try(if doesFileExist legacyRuntimePath do deleteFile legacyRuntimePath)catch()
     copyFile sourceFile runtimePath
+    copyFile sourceFile legacyRuntimePath
 
     local startup = ""
     startup += "-- Auto-generated by UnityToMax Bridge.\n"
     startup += "try(fileIn @\"" + runtimePath + "\")catch(format \"[UnityToMax] startup failed\\n\")\n"
     UMB_WriteText startupPath startup
+
+    local legacyStartup = ""
+    legacyStartup += "-- Compatibility startup generated by UnityToMax Bridge.\n"
+    legacyStartup += "try(fileIn @\"" + runtimePath + "\")catch(format \"[UnityToMax] legacy startup failed\\n\")\n"
+    UMB_WriteText legacyStartupPath legacyStartup
 
     if not (doesFileExist (installDir + "\\UnityMaxBridge.config")) do
     (
@@ -628,15 +674,15 @@ fn UMB_Install =
     )
 
     fileIn runtimePath
-    UMB_ShowSettings()
+    if UMB_SilentInstall2022 != true do UMB_ShowSettings()
 
-    messageBox "UnityToMax installed. Add toolbar button from category: UnityToMaxBridge, command: UnityToMax." title:"UnityToMax"
+    if UMB_SilentInstall2022 != true do messageBox ("UnityToMax v1.2.1 installed.\nRuntime: " + runtimePath + "\nLegacy runtime also refreshed.") title:"UnityToMax"
 )
 
-local currentSource = ""
-try(currentSource = getSourceFileName())catch()
+UMB_CurrentSource2022 = ""
+try(UMB_CurrentSource2022 = getSourceFileName())catch()
 
-if matchPattern currentSource pattern:"*UnityToMaxRuntime_2022.ms" then
+if (matchPattern UMB_CurrentSource2022 pattern:"*UnityToMaxRuntime_2022.ms") or (matchPattern UMB_CurrentSource2022 pattern:"*UnityMaxBridgeBackground_2022.ms") then
 (
     UMB_StartService()
 )
