@@ -142,7 +142,8 @@ namespace Codex.UnityMaxBridge
                     geometryExport = GeometryExportResult.UnityFbxExport(geometryExport.FallbackReason);
                 }
 
-                var materials = CollectMaterialExports(selectedRoots, copyTextures ? textureFolder : string.Empty);
+                var sourceFbxAliases = BuildSourceFbxAliases(geometryExport.SourceAssetPath, fbxPath);
+                var materials = CollectMaterialExports(selectedRoots, copyTextures ? textureFolder : string.Empty, sourceFbxAliases);
                 WriteMaterialMap(materialMapPath, materials);
                 WriteManifest(manifestPath, fbxPath, selectedRoots, copyTextures ? textureFolder : string.Empty, materialMapPath, materials.CopiedTextureCount, geometryExport.GeometrySource, geometryExport.SourceAssetPath);
                 if (notifyMaxListener)
@@ -396,7 +397,7 @@ namespace Codex.UnityMaxBridge
             throw new MissingMethodException("没有在 Unity FBX Exporter 中找到可用的 ModelExporter.ExportObjects 导出接口。");
         }
 
-        private static MaterialExportCollection CollectMaterialExports(GameObject[] selectedRoots, string textureFolder)
+        private static MaterialExportCollection CollectMaterialExports(GameObject[] selectedRoots, string textureFolder, string sourceFbxAliases)
         {
             var copied = 0;
             var materials = new Dictionary<string, MaterialExportInfo>(StringComparer.OrdinalIgnoreCase);
@@ -426,6 +427,7 @@ namespace Codex.UnityMaxBridge
                                 Name = materialName,
                                 RendererNames = BuildNameAliases(renderer.name),
                                 RootNames = BuildNameAliases(root.name),
+                                SourceFbxNames = sourceFbxAliases ?? string.Empty,
                                 Color = GetMaterialColor(material),
                                 ColorTexturePath = string.Empty
                             });
@@ -435,6 +437,7 @@ namespace Codex.UnityMaxBridge
                             var materialInfo = materials[materialName];
                             materialInfo.RendererNames = AppendNameAliases(materialInfo.RendererNames, renderer.name);
                             materialInfo.RootNames = AppendNameAliases(materialInfo.RootNames, root.name);
+                            materialInfo.SourceFbxNames = AppendAliases(materialInfo.SourceFbxNames, sourceFbxAliases);
                         }
 
                         var dependencies = EditorUtility.CollectDependencies(new UnityEngine.Object[] { material });
@@ -551,7 +554,7 @@ namespace Codex.UnityMaxBridge
         private static void WriteMaterialMap(string materialMapPath, MaterialExportCollection materials)
         {
             var text = new StringBuilder();
-            text.AppendLine("materialName\tcolorR\tcolorG\tcolorB\tcolorTexturePath\trendererName\trootName");
+            text.AppendLine("materialName\tcolorR\tcolorG\tcolorB\tcolorTexturePath\trendererName\trootName\tsourceFbxName");
             foreach (var material in materials.Items)
             {
                 text.Append(EscapeTsv(material.Name));
@@ -567,10 +570,30 @@ namespace Codex.UnityMaxBridge
                 text.Append(EscapeTsv(material.RendererNames));
                 text.Append("\t");
                 text.Append(EscapeTsv(material.RootNames));
+                text.Append("\t");
+                text.Append(EscapeTsv(material.SourceFbxNames));
                 text.AppendLine();
             }
 
             File.WriteAllText(materialMapPath, text.ToString(), Encoding.UTF8);
+        }
+
+        private static string BuildSourceFbxAliases(string sourceAssetPath, string copiedFbxPath)
+        {
+            var aliases = string.Empty;
+            if (!string.IsNullOrEmpty(sourceAssetPath))
+            {
+                aliases = AppendAlias(aliases, Path.GetFileNameWithoutExtension(sourceAssetPath));
+                aliases = AppendAlias(aliases, Path.GetFileName(sourceAssetPath));
+            }
+
+            if (!string.IsNullOrEmpty(copiedFbxPath))
+            {
+                aliases = AppendAlias(aliases, Path.GetFileNameWithoutExtension(copiedFbxPath));
+                aliases = AppendAlias(aliases, Path.GetFileName(copiedFbxPath));
+            }
+
+            return aliases;
         }
 
         private static string BuildNameAliases(string name)
@@ -583,6 +606,17 @@ namespace Codex.UnityMaxBridge
             aliases = AppendAlias(aliases, name);
             aliases = AppendAlias(aliases, StripUnityDuplicateSuffix(name));
             return aliases;
+        }
+
+        private static string AppendAliases(string aliases, string aliasesToAppend)
+        {
+            var parts = (aliasesToAppend ?? string.Empty).Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries);
+            foreach (var part in parts)
+            {
+                aliases = AppendAlias(aliases, part);
+            }
+
+            return aliases ?? string.Empty;
         }
 
         private static string AppendAlias(string aliases, string alias)
@@ -702,6 +736,7 @@ namespace Codex.UnityMaxBridge
             public string Name;
             public string RendererNames;
             public string RootNames;
+            public string SourceFbxNames;
             public Color Color;
             public string ColorTexturePath;
         }

@@ -105,6 +105,7 @@ Max 会用这个路径和内部记录的 `lastManifest` 对比：
 - Unity 导出到 Max 时默认优先转发原始 FBX，尽量保留源模型四边面和原始拓扑。
 - 不能安全追溯原始 FBX 时回退到 Unity Mesh 导出，并在日志中提示该路径可能会三角化。
 - 原始 FBX 转发模式下，Unity 额外在材质映射表记录 Renderer/Root 别名；Max 材质名匹配失败且对象无贴图时，会按对象名或单对象根名窄范围兜底绑定颜色贴图。
+- 原始 FBX 转发模式下，材质映射表继续记录源 FBX 文件名别名；Max 导入对象被命名为源节点名或自动追加数字后缀时，也能按源 FBX 别名绑定贴图。
 
 ## 已修复的重要问题
 
@@ -158,7 +159,13 @@ Max 会用这个路径和内部记录的 `lastManifest` 对比：
 
 原因：工具仓库和部署包已经更新，但 Max 本机用户脚本目录仍由旧 `UnityMaxBridgeStartup_2022.ms` 加载 2026-06-01 的 `UnityMaxBridgeBackground_2022.ms`。旧后台没有 `rendererName/rootName` 兜底逻辑，因此即使 Unity 导出的 TSV 已包含贴图路径，Max 仍不会绑定贴图。
 
-解决：安装脚本版本提升到 `1.2.1`，安装时同时写入新 `UnityToMaxRuntime_2022.ms`，并覆盖旧兼容入口 `UnityMaxBridgeBackground_2022.ms`。新旧 startup 都统一指向 `UnityToMaxRuntime_2022.ms`。当 FBX 导入复用已有节点或 Max 改写对象名时，脚本会额外按 TSV 别名扫描场景候选；如果 TSV 只有 1 条材质绑定，则所有无贴图候选使用该唯一绑定。
+解决：安装脚本版本提升到 `1.2.1`，安装时同时写入新 `UnityToMaxRuntime_2022.ms`，并覆盖旧兼容入口 `UnityMaxBridgeBackground_2022.ms`。新旧 startup 都统一指向 `UnityToMaxRuntime_2022.ms`。当 Max 端仍在加载旧入口时，重新运行安装脚本即可把新旧入口统一刷新到同一套 runtime。
+
+### 原始 FBX 导入对象名与 Unity 材质别名不一致
+
+原因：保留拓扑时桥接器转发原始 FBX，Max 导入后的对象名可能来自源 FBX 内部节点或源文件名，并可能自动追加数字后缀，例如 `BXQY1cbn_pillar03a0`、`Scene_ZD_BXQY1_cbn2_zhuzi01`。Unity 侧上一版 TSV 只记录材质名、Renderer 名和 Root 名，遇到这种源节点命名时仍可能匹配不到。
+
+解决：Unity TSV 扩展为 8 列，新增 `sourceFbxName`，记录源 FBX 文件名、无扩展名以及桥接复制后的 FBX 文件名别名。Max runtime 提升到 `1.2.2`，保持材质名优先匹配；失败后依次尝试 `rendererName`、`rootName`、`sourceFbxName`。源 FBX 别名匹配允许剥离 Max 自动追加的尾部数字，但只作用于本次导入对象，不再扫描全场历史残留对象，避免误贴材质。
 
 ## 使用注意事项
 
@@ -177,9 +184,11 @@ G:\Wrok\提效工具目录\Unity → 3ds Max 的桥接工具\UnityToMaxBridge_�
 
 ### 2026-07-03
 
+- 修复原始 FBX 导入后对象名来自源 FBX 节点导致贴图仍未绑定的问题：Unity TSV 新增 `sourceFbxName`，Max runtime 升级到 `1.2.2`，支持源 FBX 别名和尾部数字剥离匹配。
+- Max 材质兜底绑定现在只作用于本次导入对象，不再扫描全场历史对象；日志会输出本次导入对象数量、材质绑定数量和命中原因。
 - 修复原始 FBX 转发模式下 Max 端贴图未绑定的问题：Unity 材质表新增 Renderer/Root 别名，Max 端在材质名不匹配且对象无贴图时按对象名窄范围兜底绑定。
-- 修复 Max 本机仍加载旧后台脚本的问题：`UnityToMaxRuntime_2022.ms` 与旧 `UnityMaxBridgeBackground_2022.ms` 现在都会被安装脚本覆盖为同一份 `1.2.1` runtime，旧 startup 也会改为加载新 runtime。
-- 修复 Max 导入复用已有节点或改写对象名时材质兜底失效的问题：导入后会按 TSV 别名扫描场景候选，单材质 TSV 可作为唯一绑定兜底；已用 `墙壁花纹_blender_decimated 1` 验证 Bitmaptexture 成功绑定到 `DefaultMaterial_D.png`。
+- 修复 Max 本机仍加载旧后台脚本的问题：`UnityToMaxRuntime_2022.ms` 与旧 `UnityMaxBridgeBackground_2022.ms` 现在都会被安装脚本覆盖为同一份 `1.2.2` runtime，旧 startup 也会改为加载新 runtime。
+- 修复 Max 导入复用已有节点或改写对象名时材质兜底失效的问题：上一版已用 `墙壁花纹_blender_decimated 1` 验证 Bitmaptexture 成功绑定到 `DefaultMaterial_D.png`。
 - 已同步 `UnityMaxBridgeExporter.cs` 到 Disney 工程，SHA 与工具仓库一致；Disney 工程未提交资产改动。
 - Unity MCP 刷新后未发现桥接器脚本编译错误；当前唯一 error 为 Disney 既有资源索引同名文件 `en_czfh_1`，非本次脚本引入。
 
