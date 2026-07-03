@@ -137,7 +137,7 @@ fn UMB_Tick2022 sender args =
 
 struct UMB_ServiceStruct
 (
-    version = "1.2.1",
+    version = "1.2.2",
     watchFolder = "",
     latestFileName = "unitymax_latest.txt",
     lastManifest = "",
@@ -214,7 +214,8 @@ struct UMB_ServiceStruct
                 (
                     local rendererName = if fields.count >= 6 then fields[6] else ""
                     local rootName = if fields.count >= 7 then fields[7] else ""
-                    append bindings #(fields[1], (fields[2] as integer), (fields[3] as integer), (fields[4] as integer), UMB_NormalizePath fields[5], rendererName, rootName)
+                    local sourceFbxName = if fields.count >= 8 then fields[8] else ""
+                    append bindings #(fields[1], (fields[2] as integer), (fields[3] as integer), (fields[4] as integer), UMB_NormalizePath fields[5], rendererName, rootName, sourceFbxName)
                 )
             )
         )
@@ -226,6 +227,20 @@ struct UMB_ServiceStruct
         local nameText = if materialName == undefined then "" else materialName as string
         nameText = substituteString nameText " (Instance)" ""
         toLower (UMB_Trim nameText)
+    ),
+
+    fn stripTrailingDigitsFromKey key =
+    (
+        local text = cleanMaterialName key
+        local lastIndex = text.count
+        while lastIndex > 0 do
+        (
+            local ch = substring text lastIndex 1
+            if (findString "0123456789" ch) == undefined do exit
+            lastIndex -= 1
+        )
+
+        if lastIndex > 0 and lastIndex < text.count then substring text 1 lastIndex else text
     ),
 
     fn findMaterialBinding materialName bindings =
@@ -252,6 +267,30 @@ struct UMB_ServiceStruct
         false
     ),
 
+    fn sourceAliasContains aliases objectName =
+    (
+        local key = cleanMaterialName objectName
+        if key == "" do return false
+        if aliases == undefined do return false
+
+        local keyWithoutDigits = stripTrailingDigitsFromKey key
+        local parts = filterString (aliases as string) ";"
+        for part in parts do
+        (
+            local aliasKey = cleanMaterialName part
+            if aliasKey != "" do
+            (
+                local aliasWithoutDigits = stripTrailingDigitsFromKey aliasKey
+                if aliasKey == key do return true
+                if aliasKey == keyWithoutDigits do return true
+                if aliasWithoutDigits == key do return true
+                if aliasWithoutDigits == keyWithoutDigits do return true
+            )
+        )
+
+        false
+    ),
+
     fn findRendererMaterialBinding objectName bindings =
     (
         for binding in bindings do
@@ -266,6 +305,15 @@ struct UMB_ServiceStruct
         for binding in bindings do
         (
             if (binding.count >= 7 and (aliasContains binding[7] objectName)) do return binding
+        )
+        undefined
+    ),
+
+    fn findSourceFbxMaterialBinding objectName bindings =
+    (
+        for binding in bindings do
+        (
+            if (binding.count >= 8 and (sourceAliasContains binding[8] objectName)) do return binding
         )
         undefined
     ),
@@ -340,21 +388,50 @@ struct UMB_ServiceStruct
     fn applyMaterialMap importedObjects bindings =
     (
         if bindings.count == 0 do return false
+        local assignedCount = 0
         for obj in importedObjects do
         (
             if (isValidNode obj) and (isProperty obj #material) do
             (
                 local mappedMat = applyMaterialMapToMaterial obj.material bindings
-                if mappedMat != undefined do obj.material = mappedMat
+                if mappedMat != undefined do
+                (
+                    obj.material = mappedMat
+                    if (materialHasBitmapTexture obj.material) do
+                    (
+                        assignedCount += 1
+                        UMB_Log ("material matched by material name: " + obj.name + " -> " + obj.material.name)
+                    )
+                )
                 if not (materialHasBitmapTexture obj.material) do
                 (
                     local objectBinding = findRendererMaterialBinding obj.name bindings
-                    if (objectBinding == undefined and importedObjects.count == 1) do objectBinding = findRootMaterialBinding obj.name bindings
-                    if (objectBinding == undefined and bindings.count == 1) do objectBinding = bindings[1]
-                    if objectBinding != undefined do obj.material = makeMappedMaterial objectBinding
+                    local matchReason = "rendererName"
+                    if objectBinding == undefined do
+                    (
+                        objectBinding = findRootMaterialBinding obj.name bindings
+                        matchReason = "rootName"
+                    )
+                    if objectBinding == undefined do
+                    (
+                        objectBinding = findSourceFbxMaterialBinding obj.name bindings
+                        matchReason = "sourceFbxName"
+                    )
+                    if (objectBinding == undefined and bindings.count == 1) do
+                    (
+                        objectBinding = bindings[1]
+                        matchReason = "singleBinding"
+                    )
+                    if objectBinding != undefined do
+                    (
+                        obj.material = makeMappedMaterial objectBinding
+                        if (materialHasBitmapTexture obj.material) do assignedCount += 1
+                        UMB_Log ("material matched by " + matchReason + ": " + obj.name + " -> " + objectBinding[1])
+                    )
                 )
             )
         )
+        UMB_Log ("material bindings applied: " + (assignedCount as string) + "/" + (importedObjects.count as string))
         true
     ),
 
@@ -369,22 +446,6 @@ struct UMB_ServiceStruct
     (
         local targets = #()
         for obj in importedObjects do appendUniqueNode targets obj
-
-        for obj in objects do
-        (
-            if (isValidNode obj) and (isProperty obj #material) do
-            (
-                for binding in bindings do
-                (
-                    local matched = false
-                    if binding.count >= 6 and (aliasContains binding[6] obj.name) do matched = true
-                    if binding.count >= 7 and (aliasContains binding[7] obj.name) do matched = true
-                    if obj.material != undefined and (cleanMaterialName obj.material.name) == (cleanMaterialName binding[1]) do matched = true
-                    if matched do appendUniqueNode targets obj
-                )
-            )
-        )
-
         targets
     ),
 
@@ -448,11 +509,13 @@ struct UMB_ServiceStruct
         )
 
         local importedObjects = importedObjectsAfter beforeObjects
+        UMB_Log ("imported object count: " + (importedObjects.count as string))
         try(ambientColor = savedAmbientColor)catch()
         try(backgroundColor = savedBackgroundColor)catch()
         try(environmentMap = savedEnvironmentMap)catch()
         try(useEnvironmentMap = savedUseEnvironmentMap)catch()
         local materialBindings = readMaterialMap materialMapPath
+        UMB_Log ("material binding count: " + (materialBindings.count as string))
         local materialTargets = collectAliasMaterialTargets importedObjects materialBindings
         applyMaterialMap materialTargets materialBindings
         applyDefaultMaterial importedObjects
@@ -676,7 +739,7 @@ fn UMB_Install =
     fileIn runtimePath
     if UMB_SilentInstall2022 != true do UMB_ShowSettings()
 
-    if UMB_SilentInstall2022 != true do messageBox ("UnityToMax v1.2.1 installed.\nRuntime: " + runtimePath + "\nLegacy runtime also refreshed.") title:"UnityToMax"
+    if UMB_SilentInstall2022 != true do messageBox ("UnityToMax v1.2.2 installed.\nRuntime: " + runtimePath + "\nLegacy runtime also refreshed.") title:"UnityToMax"
 )
 
 UMB_CurrentSource2022 = ""
