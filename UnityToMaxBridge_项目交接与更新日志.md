@@ -104,6 +104,7 @@ Max 会用这个路径和内部记录的 `lastManifest` 对比：
 - 覆盖导入同路径 FBX 时保留已有场景实例材质，不再自动创建或重绑材质。
 - Unity 导出到 Max 时默认优先转发原始 FBX，尽量保留源模型四边面和原始拓扑。
 - 不能安全追溯原始 FBX 时回退到 Unity Mesh 导出，并在日志中提示该路径可能会三角化。
+- 原始 FBX 转发模式下，Unity 额外在材质映射表记录 Renderer/Root 别名；Max 材质名匹配失败且对象无贴图时，会按对象名或单对象根名窄范围兜底绑定颜色贴图。
 
 ## 已修复的重要问题
 
@@ -147,6 +148,12 @@ Max 会用这个路径和内部记录的 `lastManifest` 对比：
 
 解决：监听目录现在始终由当前 active scene 自动推导，窗口只读显示当前生效目录，不再提供手动覆盖入口。旧手动覆盖开关会被写回 `false`，Postprocessor 读取的 `UnityImportWatchFolder` 永远跟随当前场景资源目录。
 
+### 原始 FBX 转发后 Max 没有材质贴图
+
+原因：Unity 已经复制贴图并写出 `.unitymax.materials.tsv`，但原始 FBX 在 Max 中导入后的材质名可能是 `07 - Default`、`lambert1` 等源文件材质名，和 Unity 场景材质名不一致。旧版 Max 脚本只按材质名完全匹配，导致贴图文件存在但没有绑定到导入对象。
+
+解决：Unity 材质映射表扩展为 `materialName/color/colorTexturePath/rendererName/rootName`，并记录 Unity 原名和去掉 ` (1)` 这类重复后缀的别名。Max 端保持材质名优先匹配；当对象当前仍没有 Bitmaptexture 时，再按导入对象名匹配 `rendererName`，单对象导入时按 `rootName` 兜底绑定。
+
 ## 使用注意事项
 
 - Max 更新脚本后必须重启 Max，因为后台监听脚本已经在 Max 内存中运行，只改磁盘文件不会立即生效。
@@ -161,6 +168,12 @@ G:\Wrok\提效工具目录\Unity → 3ds Max 的桥接工具\UnityToMaxBridge_�
 ```
 
 ## 更新日志
+
+### 2026-07-03
+
+- 修复原始 FBX 转发模式下 Max 端贴图未绑定的问题：Unity 材质表新增 Renderer/Root 别名，Max 端在材质名不匹配且对象无贴图时按对象名窄范围兜底绑定。
+- 已同步 `UnityMaxBridgeExporter.cs` 到 Disney 工程，SHA 与工具仓库一致；Disney 工程未提交资产改动。
+- Unity MCP 刷新后未发现桥接器脚本编译错误；当前唯一 error 为 Disney 既有资源索引同名文件 `en_czfh_1`，非本次脚本引入。
 
 ### 2026-06-11
 
