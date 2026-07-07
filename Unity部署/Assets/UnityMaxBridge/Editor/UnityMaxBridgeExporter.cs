@@ -15,6 +15,8 @@ namespace Codex.UnityMaxBridge
         private const string DefaultExportFolder = "UnityMaxBridgeExports";
         private const string FbxExporterPackageName = "com.unity.formats.fbx";
         private const string LatestManifestFileName = "unitymax_latest.txt";
+        private const string GlobalLatestManifestFileName = "unitymax_latest_global.txt";
+        private const string GlobalBridgeFolderName = "UnityMaxBridge";
         private const string ExportFolderPrefsKey = "UnityMaxBridge.ExportFolder";
         public const string UnityImportEnabledPrefsKey = "UnityMaxBridge.UnityImport.Enabled";
         public const string UnityImportWatchFolderPrefsKey = "UnityMaxBridge.UnityImport.WatchFolder";
@@ -81,7 +83,7 @@ namespace Codex.UnityMaxBridge
             DrawUnityImportSettings();
 
             EditorGUILayout.Space(8);
-            EditorGUILayout.HelpBox("请先在 3ds Max 2022 中安装并启动后台监听服务，并确保 Max 监听目录和这里的导出目录一致。之后在 Unity 点击导出，Max 会自动导入最新 FBX。", MessageType.Info);
+            EditorGUILayout.HelpBox("请先在 3ds Max 2022 中安装并启动后台监听服务。Unity 每次导出都会写入全局 latest 指针，Max 会自动跟随当前导出目录并导入最新 FBX。", MessageType.Info);
 
             using (new EditorGUI.DisabledScope(Selection.gameObjects.Length == 0))
             {
@@ -149,6 +151,7 @@ namespace Codex.UnityMaxBridge
                 if (notifyMaxListener)
                 {
                     WriteLatestManifestPointer(exportFolder, manifestPath);
+                    WriteGlobalLatestManifestPointer(manifestPath);
                 }
 
                 AssetDatabase.Refresh();
@@ -690,6 +693,24 @@ namespace Codex.UnityMaxBridge
         private static void WriteLatestManifestPointer(string exportFolder, string manifestPath)
         {
             var pointerPath = Path.Combine(exportFolder, LatestManifestFileName);
+            WritePointerFile(pointerPath, manifestPath);
+        }
+
+        private static void WriteGlobalLatestManifestPointer(string manifestPath)
+        {
+            var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if (string.IsNullOrEmpty(localAppData))
+            {
+                return;
+            }
+
+            var pointerPath = Path.Combine(localAppData, GlobalBridgeFolderName, GlobalLatestManifestFileName);
+            WritePointerFile(pointerPath, manifestPath);
+        }
+
+        private static void WritePointerFile(string pointerPath, string manifestPath)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(pointerPath));
             var tempPath = pointerPath + ".tmp";
             File.WriteAllText(tempPath, manifestPath, Encoding.UTF8);
             if (File.Exists(pointerPath))

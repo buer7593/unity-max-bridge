@@ -50,9 +50,9 @@ UnityToMaxBridge_最新部署包.zip
 
 1. Unity 中通过菜单 `Tools/Xx工具箱/Unity到Max桥接/导出选中模型到Max 2022` 打开工具。
 2. 选择导出目录。
-3. Max 端监听目录必须和 Unity 导出目录一致。
-4. Unity 导出时生成 FBX、manifest、材质映射表、latest 指针文件和贴图目录。
-5. Max 后台每 1 秒读取一次 `unitymax_latest.txt`。
+3. Unity 导出时生成 FBX、manifest、材质映射表、latest 指针文件和贴图目录。
+4. Unity 同时写入全局 latest 指针，Max 后台会自动跟随 Unity 当前导出目录。
+5. Max 后台每 1 秒优先读取全局 latest 指针；全局指针不存在时回退到手动监听目录。
 6. 如果 latest 指向新的 manifest，Max 自动导入对应 FBX。
 
 Unity 导出文件：
@@ -65,20 +65,32 @@ unitymax_latest.txt
 textures/
 ```
 
+Unity 额外写入全局 latest 指针：
+
+```text
+%LOCALAPPDATA%\UnityMaxBridge\unitymax_latest_global.txt
+```
+
 ## 自动导入判断逻辑
 
-自动导入最新文件时，Max 不扫描文件夹里最新的 FBX，而是读取：
+自动导入最新文件时，Max 不扫描文件夹里最新的 FBX，而是优先读取全局指针：
+
+```text
+%LOCALAPPDATA%\UnityMaxBridge\unitymax_latest_global.txt
+```
+
+全局指针不存在时，Max 才回退读取手动监听目录下的旧指针：
 
 ```text
 unitymax_latest.txt
 ```
 
-这个文件只保存一行：最新 `.unitymax.json` 的完整路径。
+这两个文件都只保存一行：最新 `.unitymax.json` 的完整路径。
 
 Max 会用这个路径和内部记录的 `lastManifest` 对比：
 
 - 路径没变：不导入。
-- 路径变了：导入新模型。
+- 路径变了：自动把当前监听目录切到 manifest 所在目录，并导入新模型。
 - 点击“立即导入最新 FBX”：强制导入当前 latest 指向的模型。
 
 ## 当前已完成
@@ -90,6 +102,7 @@ Max 会用这个路径和内部记录的 `lastManifest` 对比：
 - Unity 插件中文界面。
 - Max 端设置窗口中文界面。
 - 自动生成 latest 指针文件。
+- 自动生成全局 latest 指针，Max 可跟随 Unity 当前导出目录自动切换监听目录。
 - 自动读取最新导出文件。
 - 自动复制材质贴图。
 - 自动生成材质映射表。
@@ -106,6 +119,7 @@ Max 会用这个路径和内部记录的 `lastManifest` 对比：
 - 不能安全追溯原始 FBX 时回退到 Unity Mesh 导出，并在日志中提示该路径可能会三角化。
 - 原始 FBX 转发模式下，Unity 额外在材质映射表记录 Renderer/Root 别名；Max 材质名匹配失败且对象无贴图时，会按对象名或单对象根名窄范围兜底绑定颜色贴图。
 - 原始 FBX 转发模式下，材质映射表继续记录源 FBX 文件名别名；Max 导入对象被命名为源节点名或自动追加数字后缀时，也能按源 FBX 别名绑定贴图。
+- Max 后台监听目录现在优先跟随 Unity 全局 latest 指针；手动监听目录只作为旧流程兜底。
 
 ## 已修复的重要问题
 
@@ -167,6 +181,12 @@ Max 会用这个路径和内部记录的 `lastManifest` 对比：
 
 解决：Unity TSV 扩展为 8 列，新增 `sourceFbxName`，记录源 FBX 文件名、无扩展名以及桥接复制后的 FBX 文件名别名。Max runtime 提升到 `1.2.2`，保持材质名优先匹配；失败后依次尝试 `rendererName`、`rootName`、`sourceFbxName`。源 FBX 别名匹配允许剥离 Max 自动追加的尾部数字，但只作用于本次导入对象，不再扫描全场历史残留对象，避免误贴材质。
 
+### Max 监听目录不能跟随 Unity 导出目录
+
+原因：旧版 Max 后台只读取本机 `UnityMaxBridge.config` 中保存的固定 `watchFolder`，Unity 改导出目录后只会在新目录写 `unitymax_latest.txt`，Max 端不知道新目录，必须手动改 Max 监听目录。
+
+解决：Unity 导出时继续写当前导出目录内的 `unitymax_latest.txt`，同时写入 `%LOCALAPPDATA%\UnityMaxBridge\unitymax_latest_global.txt`。Max runtime 提升到 `1.2.3`，timer 每秒优先读取全局指针；当全局 manifest 路径变化时，自动把当前监听目录切到 manifest 所在目录并导入。全局指针不存在时仍兼容旧手动目录。
+
 ## 使用注意事项
 
 - Max 更新脚本后需要重新运行安装脚本或重启 Max；只改磁盘文件不会刷新内存中已经运行的监听服务。
@@ -181,6 +201,13 @@ G:\Wrok\提效工具目录\Unity → 3ds Max 的桥接工具\UnityToMaxBridge_�
 ```
 
 ## 更新日志
+
+### 2026-07-07
+
+- Max runtime 升级到 `1.2.3`，后台监听优先读取 `%LOCALAPPDATA%\UnityMaxBridge\unitymax_latest_global.txt`，Unity 更改导出目录后 Max 会自动跟随。
+- Unity 导出时会同时写入目录内 `unitymax_latest.txt` 和全局 `unitymax_latest_global.txt`；旧手动监听目录仍作为兜底兼容。
+- Max 设置窗口改为显示 fallback 监听目录，并提示“自动跟随 Unity 全局 latest 指针”；已热加载本机 Max runtime 并验证自动切换目录函数。
+- 已同步 `UnityMaxBridgeExporter.cs` 到 Disney 工程，SHA 与工具仓库一致；Unity MCP 校验结果为 0 errors / 0 warnings。
 
 ### 2026-07-03
 
