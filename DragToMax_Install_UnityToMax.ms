@@ -13,6 +13,7 @@ global UMB_RuntimePath2022
 global UMB_ConfigPath2022
 global UMB_SilentInstall2022
 global UMB_CurrentSource2022
+global UMB_GlobalLatestPointer2022
 
 fn UMB_Log msg =
 (
@@ -34,6 +35,33 @@ fn UMB_StartupDir =
     )
     if dir == undefined do dir = getDir #userScripts + "\\startup"
     dir
+)
+
+fn UMB_GlobalLatestPointerPath =
+(
+    if UMB_GlobalLatestPointer2022 != undefined and UMB_GlobalLatestPointer2022 != "" do return UMB_GlobalLatestPointer2022
+
+    local localAppData = ""
+    try
+    (
+        local environmentClass = dotNetClass "System.Environment"
+        local specialFolderClass = dotNetClass "System.Environment+SpecialFolder"
+        localAppData = environmentClass.GetFolderPath specialFolderClass.LocalApplicationData
+    )
+    catch
+    (
+        localAppData = ""
+    )
+    if localAppData == undefined or localAppData == "" then
+    (
+        UMB_GlobalLatestPointer2022 = ""
+    )
+    else
+    (
+        UMB_GlobalLatestPointer2022 = localAppData + "\\UnityMaxBridge\\unitymax_latest_global.txt"
+    )
+
+    UMB_GlobalLatestPointer2022
 )
 
 fn UMB_EnsureDir dir =
@@ -71,6 +99,16 @@ fn UMB_Trim value =
 fn UMB_NormalizePath value =
 (
     if value == undefined then "" else substituteString value "/" "\\"
+)
+
+fn UMB_TrimTrailingPathSlash value =
+(
+    local text = UMB_NormalizePath value
+    while text.count > 0 and (substring text text.count 1) == "\\" do
+    (
+        text = substring text 1 (text.count - 1)
+    )
+    text
 )
 
 fn UMB_ConfigValue key defaultValue =
@@ -137,7 +175,7 @@ fn UMB_Tick2022 sender args =
 
 struct UMB_ServiceStruct
 (
-    version = "1.2.2",
+    version = "1.2.3",
     watchFolder = "",
     latestFileName = "unitymax_latest.txt",
     lastManifest = "",
@@ -150,7 +188,7 @@ struct UMB_ServiceStruct
 
     fn loadConfig =
     (
-        watchFolder = UMB_NormalizePath (UMB_ConfigValue "watchFolder" "")
+        watchFolder = UMB_TrimTrailingPathSlash (UMB_ConfigValue "watchFolder" "")
         enabled = ((toLower (UMB_ConfigValue "enabled" "true")) != "false")
         quietImport = ((toLower (UMB_ConfigValue "quietImport" "true")) != "false")
         clearSceneBeforeImport = ((toLower (UMB_ConfigValue "clearSceneBeforeImport" "false")) == "true")
@@ -167,13 +205,39 @@ struct UMB_ServiceStruct
         if watchFolder == "" then "" else watchFolder + "\\" + latestFileName
     ),
 
+    fn activeLatestPointerPath =
+    (
+        local globalPointerPath = UMB_GlobalLatestPointerPath()
+        if globalPointerPath != undefined and globalPointerPath != "" and doesFileExist globalPointerPath do return globalPointerPath
+        latestPointerPath()
+    ),
+
+    fn updateWatchFolderFromManifest manifestPath =
+    (
+        if manifestPath == undefined or manifestPath == "" do return false
+        local manifestDir = getFilenamePath manifestPath
+        manifestDir = UMB_TrimTrailingPathSlash manifestDir
+        if manifestDir == "" do return false
+        if manifestDir != "" and manifestDir != watchFolder do
+        (
+            watchFolder = manifestDir
+            UMB_Log ("auto switched watch folder: " + watchFolder)
+        )
+        true
+    ),
+
     fn markCurrentLatestAsSeen =
     (
-        local pointerPath = latestPointerPath()
+        local pointerPath = activeLatestPointerPath()
         if pointerPath != "" and doesFileExist pointerPath do
         (
             local manifestPath = UMB_Trim (UMB_ReadText pointerPath)
-            if manifestPath != undefined and manifestPath != "" do lastManifest = UMB_NormalizePath manifestPath
+            if manifestPath != undefined and manifestPath != "" do
+            (
+                manifestPath = UMB_NormalizePath manifestPath
+                updateWatchFolderFromManifest manifestPath
+                lastManifest = manifestPath
+            )
         )
         true
     ),
@@ -561,12 +625,13 @@ struct UMB_ServiceStruct
         if not enabled do return false
         if isImporting do return false
 
-        local pointerPath = latestPointerPath()
+        local pointerPath = activeLatestPointerPath()
         if pointerPath == "" or not (doesFileExist pointerPath) do return false
 
         local manifestPath = UMB_Trim (UMB_ReadText pointerPath)
         if manifestPath == undefined or manifestPath == "" do return false
         manifestPath = UMB_NormalizePath manifestPath
+        updateWatchFolderFromManifest manifestPath
 
         local shouldImport = forceNextImport or manifestPath != lastManifest
         forceNextImport = false
@@ -610,9 +675,11 @@ struct UMB_ServiceStruct
     fn start =
     (
         loadConfig()
-        if watchFolder == "" do
+        local globalPointerPath = UMB_GlobalLatestPointerPath()
+        local hasGlobalPointer = globalPointerPath != undefined and globalPointerPath != "" and doesFileExist globalPointerPath
+        if watchFolder == "" and not hasGlobalPointer do
         (
-            UMB_Log "watch folder is empty"
+            UMB_Log "watch folder is empty and global latest pointer was not found"
             return false
         )
 
@@ -622,7 +689,8 @@ struct UMB_ServiceStruct
         dotNet.addEventHandler timer "Tick" ::UMB_Tick2022
         markCurrentLatestAsSeen()
         timer.Start()
-        UMB_Log ("runtime " + version + " listening: " + watchFolder)
+        UMB_Log ("runtime " + version + " listening: " + (if watchFolder == "" then "<auto global latest>" else watchFolder))
+        if hasGlobalPointer do UMB_Log ("global latest pointer: " + globalPointerPath)
         if UMB_RuntimePath2022 != undefined do UMB_Log ("runtime path: " + UMB_RuntimePath2022)
         true
     )
@@ -640,16 +708,17 @@ fn UMB_ShowSettings =
 (
     try(destroyDialog UMB_SettingsRollout)catch()
 
-    rollout UMB_SettingsRollout "UnityToMax Settings" width:460 height:230
+    rollout UMB_SettingsRollout "UnityToMax Settings" width:460 height:250
     (
-        editText watchFolderText "Watch Folder" width:434
-        button chooseFolderButton "Choose Unity Export Folder..." width:214 height:30 align:#left across:2
+        editText watchFolderText "Fallback Watch Folder" width:434
+        button chooseFolderButton "Choose Fallback Folder..." width:214 height:30 align:#left across:2
         button saveButton "Save And Start" width:214 height:30 align:#right
         checkbox enabledCheckbox "Enable background auto import" checked:true
         checkbox quietImportCheckbox "Quiet FBX import" checked:true
         checkbox clearSceneCheckbox "Clear scene before import" checked:false
         button importNowButton "Import Latest FBX Now" width:434 height:30
         label statusLabel "Status: not loaded" width:434
+        label globalStatusLabel "Auto follows Unity global latest pointer when available." width:434
 
         fn refreshUi =
         (
@@ -658,7 +727,18 @@ fn UMB_ShowSettings =
             quietImportCheckbox.checked = ((toLower (UMB_ConfigValue "quietImport" "true")) != "false")
             clearSceneCheckbox.checked = ((toLower (UMB_ConfigValue "clearSceneBeforeImport" "false")) == "true")
 
-            if watchFolderText.text == "" then statusLabel.text = "Status: choose Unity export folder first" else statusLabel.text = "Status: watching " + watchFolderText.text
+            local globalPointerPath = UMB_GlobalLatestPointerPath()
+            if globalPointerPath != undefined and globalPointerPath != "" and doesFileExist globalPointerPath then
+            (
+                local manifestPath = UMB_NormalizePath (UMB_Trim (UMB_ReadText globalPointerPath))
+                statusLabel.text = "Status: auto follows Unity export"
+                globalStatusLabel.text = "Current auto manifest: " + manifestPath
+            )
+            else
+            (
+                if watchFolderText.text == "" then statusLabel.text = "Status: choose fallback folder or export once from Unity" else statusLabel.text = "Status: fallback watching " + watchFolderText.text
+                globalStatusLabel.text = "Global latest pointer not found yet."
+            )
         )
 
         fn saveAndStart =
@@ -672,13 +752,15 @@ fn UMB_ShowSettings =
 
         on chooseFolderButton pressed do
         (
-            local picked = getSavePath caption:"Choose Unity FBX export folder" initialDir:watchFolderText.text
+            local picked = getSavePath caption:"Choose fallback Unity FBX export folder" initialDir:watchFolderText.text
             if picked != undefined do watchFolderText.text = picked
         )
 
         on saveButton pressed do
         (
-            if watchFolderText.text == "" then messageBox "Please choose the Unity FBX export folder first." title:"UnityToMax" else saveAndStart()
+            local globalPointerPath = UMB_GlobalLatestPointerPath()
+            local hasGlobalPointer = globalPointerPath != undefined and globalPointerPath != "" and doesFileExist globalPointerPath
+            if watchFolderText.text == "" and not hasGlobalPointer then messageBox "Please export once from Unity or choose a fallback folder first." title:"UnityToMax" else saveAndStart()
         )
 
         on importNowButton pressed do
@@ -739,7 +821,7 @@ fn UMB_Install =
     fileIn runtimePath
     if UMB_SilentInstall2022 != true do UMB_ShowSettings()
 
-    if UMB_SilentInstall2022 != true do messageBox ("UnityToMax v1.2.2 installed.\nRuntime: " + runtimePath + "\nLegacy runtime also refreshed.") title:"UnityToMax"
+    if UMB_SilentInstall2022 != true do messageBox ("UnityToMax v1.2.3 installed.\nRuntime: " + runtimePath + "\nLegacy runtime also refreshed.") title:"UnityToMax"
 )
 
 UMB_CurrentSource2022 = ""
