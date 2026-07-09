@@ -173,7 +173,7 @@ Max 会用这个路径和内部记录的 `lastManifest` 对比：
 
 原因：工具仓库和部署包已经更新，但 Max 本机用户脚本目录仍由旧 `UnityMaxBridgeStartup_2022.ms` 加载 2026-06-01 的 `UnityMaxBridgeBackground_2022.ms`。旧后台没有 `rendererName/rootName` 兜底逻辑，因此即使 Unity 导出的 TSV 已包含贴图路径，Max 仍不会绑定贴图。
 
-解决：安装脚本版本提升到 `1.2.1`，安装时同时写入新 `UnityToMaxRuntime_2022.ms`，并覆盖旧兼容入口 `UnityMaxBridgeBackground_2022.ms`。新旧 startup 都统一指向 `UnityToMaxRuntime_2022.ms`。当 Max 端仍在加载旧入口时，重新运行安装脚本即可把新旧入口统一刷新到同一套 runtime。
+解决：安装脚本版本提升到 `1.2.1`，安装时同时写入新 `UnityToMaxRuntime_2022.ms`，并覆盖旧兼容入口 `UnityMaxBridgeBackground_2022.ms`。后续安装只保留新版启动入口 `UnityToMaxStartup_2022.ms`；旧启动入口 `UnityMaxBridgeStartup_2022.ms` 会被改名为 `.disabled` 备份，避免 Max 启动时重复加载同一个 runtime。
 
 ### 原始 FBX 导入对象名与 Unity 材质别名不一致
 
@@ -191,7 +191,8 @@ Max 会用这个路径和内部记录的 `lastManifest` 对比：
 
 - Max 更新脚本后需要重新运行安装脚本或重启 Max；只改磁盘文件不会刷新内存中已经运行的监听服务。
 - 如果 Max 出现重复导入或卡死前兆，先运行 `Stop_AutoImport_2022.ms`。
-- Unity 和 Max 的目录必须一致：Unity 的导出目录 = Max 的监听目录。
+- Max 日常会优先跟随 Unity 写入的全局 latest 指针；Max 手动监听目录只作为全局指针不存在时的兜底。
+- Max startup 目录只保留 `UnityToMaxStartup_2022.ms` 作为启动入口；如果存在 `UnityMaxBridgeStartup_2022.ms.disabled`，它只是旧入口备份，不会被 Max 启动加载。
 - 如果更新部署包，不要删除 Unity 工程里的实际部署文件。只删除旧版本包，保留最新包和当前 Unity 插件。
 
 ## 最新部署包
@@ -201,6 +202,12 @@ G:\Wrok\提效工具目录\Unity → 3ds Max 的桥接工具\UnityToMaxBridge_�
 ```
 
 ## 更新日志
+
+### 2026-07-09
+
+- 修复 Max startup 目录存在两个启动入口导致可能重复加载同一个 bridge runtime 的问题。
+- 安装脚本现在只生成 `UnityToMaxStartup_2022.ms`，并将旧兼容启动入口 `UnityMaxBridgeStartup_2022.ms` 改名为 `.disabled` 备份。
+- 已在本机 Max startup 目录验证：`UnityToMaxStartup_2022.ms` 存在，`UnityMaxBridgeStartup_2022.ms` 不再存在，`UnityMaxBridgeStartup_2022.ms.disabled` 作为备份保留。
 
 ### 2026-07-07
 
