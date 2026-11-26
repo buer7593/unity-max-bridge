@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "id": "unity_to_3dsmax_bridge",
+  "name": "Unity → 3ds Max 的桥接工具",
+  "version": "1.2.3",
+  "release_revision": 2,
+  "max_versions": [
+    "2022"
+  ],
+  "dependencies": [
+    "max_top_toolbar_icon_tool"
+  ],
+  "files": [
+    {
+      "source": "release/安装载荷/2f86db7d690124d07546e921b659696f135c7b53d46289c53c736385b7e44c61/DragToMax_Install_UnityToMax.ms",
+      "target_root": "scripts",
+      "target": "UnityMaxBridge/UnityToMaxRuntime_2022.ms",
+      "sha256": "a62bd3929f73436daebd139fd4c553717d026162ceb6ab64254c37a65da0bab3",
+      "source_origin": "DragToMax_Install_UnityToMax.ms"
+    },
+    {
+      "source": "release/安装载荷/2f86db7d690124d07546e921b659696f135c7b53d46289c53c736385b7e44c61/DragToMax_Install_UnityToMax.ms",
+      "target_root": "scripts",
+      "target": "UnityMaxBridge/UnityMaxBridgeBackground_2022.ms",
+      "sha256": "a62bd3929f73436daebd139fd4c553717d026162ceb6ab64254c37a65da0bab3",
+      "source_origin": "DragToMax_Install_UnityToMax.ms"
+    },
+    {
+      "target_root": "startup",
+      "target": "UnityToMaxStartup_2022.ms",
+      "text": "fileIn @\"{{scripts}}/UnityMaxBridge/UnityToMaxRuntime_2022.ms\" quiet:true\n"
+    },
+    {
+      "source": "release/安装载荷/2f86db7d690124d07546e921b659696f135c7b53d46289c53c736385b7e44c61/assets/unity_max.svg",
+      "target_root": "icons",
+      "target": "unity_max.svg",
+      "sha256": "17925554c1a3745b6337940f980c5634c7b0c1aafcece356e392672f53e47de8",
+      "source_origin": "assets/unity_max.svg"
+    },
+    {
+      "source": "release/安装载荷/2f86db7d690124d07546e921b659696f135c7b53d46289c53c736385b7e44c61/scripts/UnityMaxBridgeToolbar_2022.mcr",
+      "sha256": "357fe8157eeb47718605aa4ad5aa2b55a7cdd942a5f6760ce2dc78dd9c09a900",
+      "target_root": "macros",
+      "target": "UnityMaxBridgeToolbar_2022.mcr",
+      "source_origin": "scripts/UnityMaxBridgeToolbar_2022.mcr"
+    }
+  ],
+  "toolbar": [
+    {
+      "category": "Unity到Max桥接",
+      "macro": "UnityMaxBridgeSettings2022",
+      "label": "Unity → 3ds Max 的桥接工具",
+      "icon": "unity_max.svg"
+    }
+  ],
+  "publication_protocol": 1
+}

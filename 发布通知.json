@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "event_id": "ec044cde9793e687bac6cc38a50b9a99f50cfb5ccf55875bca942b0953a5feae",
+  "id": "unity_to_3dsmax_bridge",
+  "host": "Max",
+  "version": "1.2.3",
+  "release_revision": 2,
+  "manifest": "插件安装清单.json",
+  "manifest_sha256": "ec044cde9793e687bac6cc38a50b9a99f50cfb5ccf55875bca942b0953a5feae",
+  "published_at": "2026-11-25T09:44:05.632579+00:00"
+}
