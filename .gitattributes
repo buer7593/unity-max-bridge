@@ -1,0 +1,9 @@
+# Installation manifest and payload SHA-256 bind exact bytes.
+"/DragToMax_Install_UnityToMax.ms" -text
+"/assets/unity_max.svg" -text
+"/release/安装载荷/2f86db7d690124d07546e921b659696f135c7b53d46289c53c736385b7e44c61/DragToMax_Install_UnityToMax.ms" -text
+"/release/安装载荷/2f86db7d690124d07546e921b659696f135c7b53d46289c53c736385b7e44c61/assets/unity_max.svg" -text
+"/release/安装载荷/2f86db7d690124d07546e921b659696f135c7b53d46289c53c736385b7e44c61/scripts/UnityMaxBridgeToolbar_2022.mcr" -text
+"/scripts/UnityMaxBridgeToolbar_2022.mcr" -text
+"/发布通知.json" -text
+"/插件安装清单.json" -text
