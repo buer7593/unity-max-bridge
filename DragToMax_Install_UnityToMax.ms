@@ -14,6 +14,9 @@ global UMB_ConfigPath2022
 global UMB_SilentInstall2022
 global UMB_CurrentSource2022
 global UMB_GlobalLatestPointer2022
+global UMB_SettingsOnly2022
+global UMB_ShowSettings
+global UMB_SettingsRollout
 
 fn UMB_Log msg =
 (
@@ -800,7 +803,49 @@ category:"UnityToMaxBridge"
 toolTip:"Open UnityToMax settings"
 buttonText:"UnityToMax"
 (
-    on execute do UMB_ShowSettings()
+    on execute do
+    (
+        if ::UMB_ShowSettings == undefined do
+        (
+            local runtime = (getDir #userScripts) + "\\UnityMaxBridge\\UnityToMaxRuntime_2022.ms"
+            if not doesFileExist runtime do throw "找不到 Unity 到 Max 桥接运行脚本，请重新安装。"
+            local previousMode = ::UMB_SettingsOnly2022
+            ::UMB_SettingsOnly2022 = true
+            try (fileIn runtime quiet:true) catch
+            (
+                ::UMB_SettingsOnly2022 = previousMode
+                throw()
+            )
+            ::UMB_SettingsOnly2022 = previousMode
+            if ::UMB_ShowSettings == undefined do throw "Unity 到 Max 设置核心加载失败。"
+        )
+        ::UMB_ShowSettings()
+    )
+)
+
+macroScript UnityMaxBridgeSettings2022
+category:"Unity到Max桥接"
+toolTip:"打开 Unity 到 Max 桥接设置"
+buttonText:"Unity 到 Max"
+(
+    on execute do
+    (
+        if ::UMB_ShowSettings == undefined do
+        (
+            local runtime = (getDir #userScripts) + "\\UnityMaxBridge\\UnityToMaxRuntime_2022.ms"
+            if not doesFileExist runtime do throw "找不到 Unity 到 Max 桥接运行脚本，请重新安装。"
+            local previousMode = ::UMB_SettingsOnly2022
+            ::UMB_SettingsOnly2022 = true
+            try (fileIn runtime quiet:true) catch
+            (
+                ::UMB_SettingsOnly2022 = previousMode
+                throw()
+            )
+            ::UMB_SettingsOnly2022 = previousMode
+            if ::UMB_ShowSettings == undefined do throw "Unity 到 Max 设置核心加载失败。"
+        )
+        ::UMB_ShowSettings()
+    )
 )
 
 fn UMB_Install =
@@ -834,6 +879,31 @@ fn UMB_Install =
     )
 
     fileIn runtimePath
+
+    local settingsMacro = (getFilenamePath sourceFile) + "\\scripts\\UnityMaxBridgeToolbar_2022.mcr"
+    if doesFileExist settingsMacro do
+    (
+        local installedMacro = (getDir #userMacros) + "\\UnityMaxBridgeToolbar_2022.mcr"
+        (dotNetClass "System.IO.File").Copy settingsMacro installedMacro true
+        fileIn installedMacro quiet:true
+    )
+
+    local toolbarRegisterPath = startupDir + "\\XxTools_QtToolbar_Register.ms"
+    local toolbarIconPath = (getFilenamePath sourceFile) + "assets\\unity_max.svg"
+    if doesFileExist toolbarRegisterPath and doesFileExist toolbarIconPath do
+    (
+        try
+        (
+            fileIn toolbarRegisterPath quiet:true
+            XxToolsQt_Register "Unity到Max桥接" "UnityMaxBridgeSettings2022" "Unity 到 Max" toolbarIconPath
+            UMB_Log "registered Unity to Max icon on XxTools toolbar"
+        )
+        catch
+        (
+            UMB_Log "XxTools toolbar registration skipped"
+        )
+    )
+
     if UMB_SilentInstall2022 != true do UMB_ShowSettings()
 
     if UMB_SilentInstall2022 != true do messageBox ("UnityToMax v1.2.3 installed.\nRuntime: " + runtimePath + "\nLegacy startup disabled if present.") title:"UnityToMax"
@@ -842,11 +912,14 @@ fn UMB_Install =
 UMB_CurrentSource2022 = ""
 try(UMB_CurrentSource2022 = getSourceFileName())catch()
 
-if (matchPattern UMB_CurrentSource2022 pattern:"*UnityToMaxRuntime_2022.ms") or (matchPattern UMB_CurrentSource2022 pattern:"*UnityMaxBridgeBackground_2022.ms") then
+if ::UMB_SettingsOnly2022 != true do
 (
-    UMB_StartService()
-)
-else
-(
-    UMB_Install()
+    if (matchPattern UMB_CurrentSource2022 pattern:"*UnityToMaxRuntime_2022.ms") or (matchPattern UMB_CurrentSource2022 pattern:"*UnityMaxBridgeBackground_2022.ms") then
+    (
+        UMB_StartService()
+    )
+    else
+    (
+        UMB_Install()
+    )
 )
