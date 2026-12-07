@@ -1,0 +1,1 @@
+按 README 安装。Unity部署/Assets 合并到 Unity 工程；Max 安装脚本拖入 Max。顶部图标需先安装 Max顶部工具栏图标工具，随后重新运行 Max 安装脚本。
