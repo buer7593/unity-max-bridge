@@ -1,0 +1,26 @@
+[
+  {
+    "project": "Unity → 3ds Max 的桥接工具",
+    "project_id": "unity_to_3dsmax_bridge",
+    "version": "1.2.3",
+    "project_current_version": "1.2.3",
+    "date": "2026-12-07",
+    "original": "docs/Unity → 3ds Max 的桥接工具_详细交接说明_20261125.md",
+    "archive": "audit/历史版本/1.2.3_20261207/交接/docs/Unity → 3ds Max 的桥接工具_详细交接说明_20261125.md",
+    "sha256": "96f345a56c34b2158119fe05bc349b4fa6cd5d06276466c3b6ce174c9aea8c68",
+    "replaced_by": "docs/Unity → 3ds Max 的桥接工具_详细交接说明_20261207.md",
+    "restore": "验证归档 SHA-256，将该文件复制回原路径。若已有当前文件，先备份当前文件。"
+  },
+  {
+    "project": "Unity → 3ds Max 的桥接工具",
+    "project_id": "unity_to_3dsmax_bridge",
+    "version": "1.2.3",
+    "project_current_version": "1.2.3",
+    "date": "2026-12-07",
+    "original": "UnityToMaxBridge_最新部署包.zip",
+    "archive": "audit/历史版本/1.2.3_20261207/发布包/UnityToMaxBridge_最新部署包.zip",
+    "sha256": "55d9c41333335cdf9054a2bbb2770fd2e947a9c82e28a902c6ae19bdb4632371",
+    "replaced_by": "UnityToMaxBridge_最新部署包.zip",
+    "restore": "验证归档 SHA-256，将该文件复制回原路径。若已有当前文件，先备份当前文件。"
+  }
+]

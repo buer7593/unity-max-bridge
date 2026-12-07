@@ -7,3 +7,8 @@
 "/scripts/UnityMaxBridgeToolbar_2022.mcr" -text
 "/发布通知.json" -text
 "/插件安装清单.json" -text
+
+# Preserve exact bytes of the restored installer and archived handoff.
+/INSTALL.txt -text
+"/UnityToMaxBridge_项目交接与更新日志.md" -text
+"/audit/历史版本/1.2.3_20261207/**" -text
